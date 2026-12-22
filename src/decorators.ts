@@ -13,6 +13,7 @@ import type {
 
 /** Base class of the events that belong to one workspace. */
 export abstract class WorkspaceEvent {
+  /** Tells the package that every call names a workspace. */
   static readonly eventScope = "workspace";
   /** Set by `append` unless the caller gives one. Unique in the stream, across workspaces. */
   declare _id: string;
@@ -20,6 +21,7 @@ export abstract class WorkspaceEvent {
 
 /** Base class of the events that belong to the whole project. */
 export abstract class ProjectEvent {
+  /** Tells the package that no call names a workspace. */
   static readonly eventScope = "project";
   /** Set by `append` unless the caller gives one. Unique in the stream. */
   declare _id: string;
@@ -31,7 +33,9 @@ export interface EventClass<
   Scope extends EventStreamScope = EventStreamScope,
 > {
   new (): E;
+  /** Names the class in errors. */
   readonly name: string;
+  /** Who its events belong to. */
   readonly eventScope: Scope;
 }
 

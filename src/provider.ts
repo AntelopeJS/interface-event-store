@@ -9,6 +9,7 @@ import type { EventScalar, EventValue, StoredEvent } from "./value";
 
 /** The events of one stream that belong to one workspace, or to the project. */
 export interface EventPartition {
+  /** Name of the stream. */
   stream: string;
   /** Set for a workspace stream, absent for a project-wide one. */
   tenantId?: string;
@@ -30,7 +31,9 @@ export interface EventPageRequest {
   sort: { field: string; direction: EventDirection };
   /** Set only when the sort is on the time field, and `offset` is then 0. */
   after?: EventCursor;
+  /** Events to skip from the start of the order. */
   offset: number;
+  /** Most events to return. */
   limit: number;
   /** Paths to return besides `_id` and the time field. Every field when absent. */
   fields?: readonly string[];
@@ -54,7 +57,9 @@ export type EventMeasureRequest = { as: string } & (
 
 /** How to aggregate a selection. */
 export interface EventAggregateRequest {
+  /** Empty, the whole selection is one group. */
   groups: readonly EventGroupRequest[];
+  /** What to compute of each group. */
   measures: readonly EventMeasureRequest[];
 }
 

@@ -11,6 +11,7 @@ const DEFAULT_COPY_PAGE = 1000;
  * a `GetInterfaceInstance` connection.
  */
 export interface EventStoreBinding {
+  /** The proxies of that copy, attached to its provider. */
   readonly internal: Pick<
     typeof internal,
     "append" | "listStreams" | "listTenants" | "read" | "streams"

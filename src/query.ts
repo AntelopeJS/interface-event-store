@@ -51,7 +51,9 @@ export type EventDirection = "asc" | "desc";
 
 /** The last event a reader saw, from which a page in time order continues. */
 export interface EventCursor {
+  /** The date of the event. */
   time: Date;
+  /** The `_id` of the event. */
   id: string;
 }
 
@@ -81,6 +83,7 @@ export interface EventPageQuery<
 
 /** A page of events. */
 export interface EventPage<Row> {
+  /** The events, in the order asked for. */
   events: Row[];
   /**
    * Pass it as `after` to read on. Absent when nothing follows, and when the

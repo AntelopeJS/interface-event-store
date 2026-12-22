@@ -37,11 +37,11 @@ describe("paging", () => {
     visits = GetEventStream(Visit, workspace);
     await appended(visits, [
       { _id: `${workspace}-c`, at: at("02:00:00"), page: "c", duration: 5 },
-      { _id: `${workspace}-e`, at: at("03:00:00"), page: "e", duration: 1 },
+      { _id: `${workspace}-e`, at: at("03:00:00"), page: "y", duration: 1 },
       { _id: `${workspace}-b`, at: at("02:00:00"), page: "b", duration: 5 },
-      { _id: `${workspace}-a`, at: at("01:00:00"), page: "a", duration: 9 },
+      { _id: `${workspace}-z`, at: at("01:00:00"), page: "a", duration: 9 },
       { _id: `${workspace}-d`, at: at("02:00:00"), page: "d" },
-      { _id: `${workspace}-f`, at: at("04:00:00"), page: "f", duration: 5 },
+      { _id: `${workspace}-f`, at: at("04:00:00"), page: "x", duration: 5 },
     ]);
   });
 
@@ -49,10 +49,10 @@ describe("paging", () => {
     assert.deepEqual(await readThrough(visits, "asc", 2), [
       ["a", "b"],
       ["c", "d"],
-      ["e", "f"],
+      ["y", "x"],
     ]);
     assert.deepEqual(await readThrough(visits, "desc", 4), [
-      ["f", "e", "d", "c"],
+      ["x", "y", "d", "c"],
       ["b", "a"],
     ]);
   });
@@ -65,7 +65,7 @@ describe("paging", () => {
 
     assert.deepEqual(
       [...first.events, ...second.events].map(({ page }) => page),
-      ["f", "e", "d", "c"],
+      ["x", "y", "d", "c"],
     );
   });
 
@@ -113,9 +113,22 @@ describe("paging", () => {
       return events.map(({ page }) => page).join("");
     };
 
-    assert.equal(await sorted("duration", "asc"), "debcfa");
-    assert.equal(await sorted("duration", "desc"), "afcbed");
-    assert.equal(await sorted("page", "desc"), "fedcba");
+    assert.equal(await sorted("duration", "asc"), "dybcxa");
+    assert.equal(await sorted("duration", "desc"), "axcbyd");
+    assert.equal(await sorted("page", "desc"), "yxdcba");
+  });
+
+  it("walks the ids whatever the time", async () => {
+    const { events } = await visits.read({
+      filter: [{ field: "_id", op: "gt", value: `${workspace}-b` }],
+      sort: { field: "_id", direction: "asc" },
+      limit: 10,
+    });
+
+    assert.deepEqual(
+      events.map(({ page }) => page),
+      ["c", "d", "y", "x", "a"],
+    );
   });
 
   it("pages a declared sort with an offset, without a cursor", async () => {
@@ -127,7 +140,7 @@ describe("paging", () => {
 
     assert.deepEqual(
       page.events.map(({ page: name }) => name),
-      ["f", "c", "b"],
+      ["x", "c", "b"],
     );
     assert.equal(page.next, undefined);
   });
@@ -141,6 +154,6 @@ describe("paging", () => {
       pages.push(events.map(({ page }) => page));
     }
 
-    assert.deepEqual(pages, [["b", "c"], ["d", "e"], ["f"]]);
+    assert.deepEqual(pages, [["b", "c"], ["d", "y"], ["x"]]);
   });
 });

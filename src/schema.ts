@@ -9,6 +9,7 @@ export type EventStreamScope = "workspace" | "project";
 
 /** One declared field of a stream. */
 export interface EventFieldSchema {
+  /** What the field holds. */
   type: EventFieldType;
   /** Whether reads may filter and sort on the field. */
   filterable: boolean;
@@ -18,6 +19,7 @@ export interface EventFieldSchema {
 export interface EventStreamSchema {
   /** The stream's name, which is also the name of its table. */
   name: string;
+  /** Whether each event belongs to a workspace or to the project. */
   scope: EventStreamScope;
   /** The field that dates an event. It is one of `fields`. */
   timeField: string;
@@ -57,6 +59,7 @@ export interface EventTableLocation {
 
 /** The options of {@link RegisterEventStream}. */
 export interface EventStreamOptions<Args extends unknown[]> {
+  /** How long events are kept. The provider applies it at least once a day. */
   retention: EventRetentionPolicy<Args>;
   /**
    * Where the stream's existing rows are, for a table that predates the event
