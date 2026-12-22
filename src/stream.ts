@@ -52,9 +52,10 @@ class EventStream<E extends { _id: string }> {
    * and share a date, an `asc` read follows the order of the batch and a `desc`
    * read reverses it.
    *
-   * An event appended again under its `_id` is stored once, so a failed batch
-   * can be sent again under the same ids. Send it as it was: which version
-   * stays is not defined when the two differ.
+   * An event appended again under its `_id` as it was is stored once, so a
+   * failed batch can be sent again under the same ids. Send it as it was: when
+   * the two differ, which version stays is not defined, and with another date
+   * both may stay.
    *
    * @returns The ids of the events, in the order of the batch
    */

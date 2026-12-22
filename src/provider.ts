@@ -109,8 +109,9 @@ export interface EventStoreProvider {
     unregister(name: string): void;
   };
   /**
-   * Stores a batch. An event whose `_id` is stored already is stored once.
-   * Readable within a few seconds.
+   * Stores a batch. An event sent again as it was, under an `_id` stored
+   * already, is stored once. Sent again with another date, it may be stored
+   * twice. Readable within a few seconds.
    */
   append(
     partition: EventPartition,
