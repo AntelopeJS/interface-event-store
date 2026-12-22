@@ -68,6 +68,17 @@ export interface EventStreamOptions<Args extends unknown[]> {
    * store. Providers that are not built on `interface-database` ignore it.
    */
   storedIn?: EventTableLocation;
+  /**
+   * Groups of fields that reads often filter on together, such as
+   * `[["table", "recordId"]]`. Each group names two or more different fields,
+   * in the order of the index. Each field is `@Filterable` or the time field,
+   * and is not `json`.
+   *
+   * A hint about speed: a provider may ignore it, and no read gives another
+   * result because of it. A later declaration may add, change or remove
+   * groups, and the events stay.
+   */
+  indexes?: readonly (readonly string[])[];
 }
 
 /** A declared stream, as a provider receives it. */

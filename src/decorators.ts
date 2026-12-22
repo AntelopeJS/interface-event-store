@@ -134,6 +134,39 @@ function schemaOf(
   return { name, scope: type.eventScope, timeField, fields };
 }
 
+function checkIndexes(
+  type: EventClass,
+  { fields }: EventStreamSchema,
+  indexes: readonly (readonly string[])[] = [],
+): void {
+  const declared = new Map(Object.entries(fields));
+  for (const group of indexes) {
+    if (group.length < 2 || new Set(group).size < group.length) {
+      throw new TypeError(
+        `${type.name} cannot index [${group.join(", ")}]: an index names two or more different fields`,
+      );
+    }
+    for (const name of group) {
+      const field = declared.get(name);
+      if (!field) {
+        throw new TypeError(
+          `${type.name}.${name} is in an index but declares no @EventField`,
+        );
+      }
+      if (!field.filterable) {
+        throw new TypeError(
+          `${type.name}.${name} is in an index but is not @Filterable`,
+        );
+      }
+      if (field.type === "json") {
+        throw new TypeError(
+          `${type.name}.${name} cannot be in an index: it is json`,
+        );
+      }
+    }
+  }
+}
+
 function takesNoWorkspace(
   options: EventStreamOptions<[tenantId: string]>,
 ): options is EventStreamOptions<[]> {
@@ -167,8 +200,9 @@ function definitionOf(
  * the stored events stay as they are.
  *
  * @param name Name of the stream and of its table
- * @param options Retention, and where existing rows are. The retention of a
- * {@link WorkspaceEvent} may be a function of the workspace's id
+ * @param options Retention, where existing rows are and compound indexes. The
+ * retention of a {@link WorkspaceEvent} may be a function of the workspace's id
+ * @throws {TypeError} When the class or `options` cannot make a stream
  */
 export function RegisterEventStream(
   name: string,
@@ -177,6 +211,7 @@ export function RegisterEventStream(
   return (type) => {
     const metadata = GetMetadata(type, EventMetadata);
     const schema = schemaOf(type, name, metadata);
+    checkIndexes(type, schema, options.indexes);
     metadata.definition = definitionOf(schema, options);
     internal.streams.register(name, metadata.definition);
   };
