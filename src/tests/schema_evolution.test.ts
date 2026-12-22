@@ -18,7 +18,6 @@ import { at, newWorkspace } from "./helpers/streams";
 
 const options = { retention: "forever" } as const;
 
-/** A stream no other test and no earlier run of the suite declared. */
 const newStreamName = () =>
   `conformance_evolved_${randomUUID().replaceAll("-", "")}`;
 

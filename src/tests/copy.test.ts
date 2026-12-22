@@ -10,7 +10,6 @@ type Binding = typeof tested;
 
 const PAGE_SIZE = 2;
 
-/** Every event the test appended, read through a binding, by stream and workspace. */
 async function contentsOf(binding: Binding, run: string, tenants: string[]) {
   const contents = new Map<string, object[]>();
   const limit = 50;

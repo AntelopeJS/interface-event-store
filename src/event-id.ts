@@ -8,11 +8,7 @@ const VARIANT_MASK = 0x3f;
 let lastMs = 0;
 let sequence = 0;
 
-/**
- * A UUIDv7 greater than every id this process made before, so events appended
- * together under one date keep the order of their batch.
- */
-export function nextEventId(): string {
+export function nextMonotonicEventId(): string {
   const now = Date.now();
   if (now > lastMs) {
     lastMs = now;

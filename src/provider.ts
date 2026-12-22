@@ -28,7 +28,12 @@ export interface EventSelection extends EventPartition {
 /** The slice of a selection to read. */
 export interface EventPageRequest {
   /** Ties follow the time field, then `_id`, in the same direction. */
-  sort: { field: string; direction: EventDirection };
+  sort: {
+    /** The time field, `_id`, or a filterable field that is not `json`. */
+    field: string;
+    /** Applies to the ties too. */
+    direction: EventDirection;
+  };
   /** Set only when the sort is on the time field, and `offset` is then 0. */
   after?: EventCursor;
   /** Events to skip from the start of the order. */
@@ -40,19 +45,37 @@ export interface EventPageRequest {
 }
 
 /** A value that events are grouped by, and its name in a row. */
-export type EventGroupRequest = { as: string } & (
-  | { path: string }
+export type EventGroupRequest = {
+  /** Name of the group in a row. */
+  as: string;
+} & (
+  | {
+      /** The field, or the path into a `json` field, to group by. */
+      path: string;
+    }
   | {
       /** Length of the time bucket in milliseconds. */
       everyMs: number;
+      /** An instant at which a bucket starts. */
       origin: Date;
     }
 );
 
 /** A figure to compute, and its name in a row. */
-export type EventMeasureRequest = { as: string } & (
-  | { op: "count" }
-  | { op: "sum" | "avg" | "min" | "max"; path: string }
+export type EventMeasureRequest = {
+  /** Name of the figure in a row. */
+  as: string;
+} & (
+  | {
+      /** Counts the events of the group. */
+      op: "count";
+    }
+  | {
+      /** Computed over the values at `path`. */
+      op: "sum" | "avg" | "min" | "max";
+      /** The field, or the path into a `json` field, to compute from. */
+      path: string;
+    }
 );
 
 /** How to aggregate a selection. */
@@ -73,15 +96,16 @@ export type EventAggregateRow = Record<string, EventScalar | null>;
  * valid dates and operands of the field's type.
  */
 export interface EventStoreProvider {
-  /**
-   * Receives the declared streams. `register` creates the stream's table or
-   * adds the new fields, after {@link CheckStreamEvolution} against the schema
-   * stored before. The calls that follow wait for it. While a declaration is
-   * refused, every call on the stream rejects with the error. `unregister`
-   * forgets the declaration and keeps the events.
-   */
+  /** Receives the declared streams. */
   streams: {
+    /**
+     * Creates the stream's table or adds the new fields, after
+     * {@link CheckStreamEvolution} against the schema stored before. The calls
+     * that follow wait for it. While a declaration is refused, every call on
+     * the stream rejects with the error.
+     */
     register(name: string, definition: EventStreamDefinition): void;
+    /** Forgets the declaration and keeps the events. */
     unregister(name: string): void;
   };
   /**
@@ -131,22 +155,31 @@ type Call<Name extends Exclude<keyof EventStoreProvider, "streams">> =
 
 /** The proxies a provider attaches to. Modules call the exported functions instead. */
 export namespace internal {
+  /** Proxy of `EventStoreProvider.streams`. */
   export const streams = new RegisteringProxy<
     EventStoreProvider["streams"]["register"]
   >("event-store.streams");
+  /** Proxy of `EventStoreProvider.append`. */
   export const append = InterfaceFunction<Call<"append">>("event-store.append");
+  /** Proxy of `EventStoreProvider.read`. */
   export const read = InterfaceFunction<Call<"read">>("event-store.read");
+  /** Proxy of `EventStoreProvider.count`. */
   export const count = InterfaceFunction<Call<"count">>("event-store.count");
+  /** Proxy of `EventStoreProvider.aggregate`. */
   export const aggregate = InterfaceFunction<Call<"aggregate">>(
     "event-store.aggregate",
   );
+  /** Proxy of `EventStoreProvider.purge`. */
   export const purge = InterfaceFunction<Call<"purge">>("event-store.purge");
+  /** Proxy of `EventStoreProvider.rewrite`. */
   export const rewrite = InterfaceFunction<Call<"rewrite">>(
     "event-store.rewrite",
   );
+  /** Proxy of `EventStoreProvider.listStreams`. */
   export const listStreams = InterfaceFunction<Call<"listStreams">>(
     "event-store.listStreams",
   );
+  /** Proxy of `EventStoreProvider.listTenants`. */
   export const listTenants = InterfaceFunction<Call<"listTenants">>(
     "event-store.listTenants",
   );

@@ -61,7 +61,8 @@ async function applyRetention(
 }
 
 /**
- * Purges the events every stream no longer keeps, reading each retention now.
+ * Purges the events each declared stream no longer keeps, reading each
+ * retention now.
  * A provider applies retention at least once a day and may do it with this
  * function. A module calls it to apply a retention just shortened.
  *
@@ -76,8 +77,11 @@ export async function ApplyEventRetention(): Promise<void> {
 }
 
 /**
- * Deletes the events a workspace has in every stream of the provider the
- * module is bound to. Project-wide streams keep theirs.
+ * Deletes the events a workspace has in every workspace stream declared now on
+ * the provider the module is bound to. Project-wide streams keep theirs.
+ *
+ * A stream that no running module declares keeps its events. An event appended
+ * a moment before the call, not readable yet, may stay.
  *
  * @param tenantId Id of the workspace
  * @throws {AggregateError} Once every stream was tried, when some failed: call

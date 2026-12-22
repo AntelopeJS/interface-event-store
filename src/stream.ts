@@ -15,7 +15,7 @@ import type {
 import type { EventStreamDefinition } from "./schema";
 import { type EventClass, streamDefinitionOf } from "./decorators";
 import { cursorAfter } from "./cursor";
-import { nextEventId } from "./event-id";
+import { nextMonotonicEventId } from "./event-id";
 import { type EventPartition, internal } from "./provider";
 import {
   aggregateRequestOf,
@@ -48,16 +48,23 @@ class EventStream<E extends { _id: string }> {
   /**
    * Stores a batch of events.
    *
-   * An event without `_id` gets one, and events of one batch with the same date
-   * read back in the order of the batch. An event appended again under its
-   * `_id` is stored once, so a failed batch can be sent again. Send it as it
-   * was: which version stays is not defined when the two differ.
+   * An event without `_id` gets one. Among the events of a batch that get one
+   * and share a date, an `asc` read follows the order of the batch and a `desc`
+   * read reverses it.
+   *
+   * An event appended again under its `_id` is stored once, so a failed batch
+   * can be sent again under the same ids. Send it as it was: which version
+   * stays is not defined when the two differ.
    *
    * @returns The ids of the events, in the order of the batch
    */
   async append(events: readonly NewEvent<E>[]): Promise<string[]> {
     const stored = events.map((event) =>
-      storedEventOf(this.definition, event._id ?? nextEventId(), event),
+      storedEventOf(
+        this.definition,
+        event._id ?? nextMonotonicEventId(),
+        event,
+      ),
     );
     if (stored.length > 0) await internal.append(this.partition, stored);
     return stored.map(({ _id }) => _id);
@@ -79,7 +86,7 @@ class EventStream<E extends { _id: string }> {
       page.sort.field === timeField && found.length > events.length;
     const last = goesOn ? events.at(-1) : undefined;
     return {
-      // SAFETY: the provider returns the declared fields of this stream, all of them or the ones `fields` names, and append let in only values of their declared types; PickedEvent describes that, but a provider cannot know E.
+      // SAFETY: a provider cannot know E. The package checks written values against the declared field types, never against the TypeScript types of E.
       events: events as PickedEvent<E, Path>[],
       ...(last && { next: cursorAfter(last, timeField) }),
     };

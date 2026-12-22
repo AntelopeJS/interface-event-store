@@ -59,7 +59,6 @@ async function copyPartition(
   return { ...partition, events };
 }
 
-/** The streams declared on a binding, by name. */
 async function streamsOf({
   internal: { listStreams },
 }: EventStoreBinding): Promise<Map<string, EventStreamDefinition>> {
@@ -67,7 +66,6 @@ async function streamsOf({
   return new Map(streams.map((definition) => [definition.name, definition]));
 }
 
-/** Runs a task while the bindings that lack a stream declare it. */
 async function whileDeclaredOn(
   bindings: readonly EventStoreBinding[],
   definition: EventStreamDefinition,

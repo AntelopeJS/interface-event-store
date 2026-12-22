@@ -1,4 +1,3 @@
-/** Runs every task in turn, then throws what failed, so one failure shields no other. */
 export async function runAll(
   problem: string,
   tasks: readonly (() => Promise<void>)[],

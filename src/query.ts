@@ -65,11 +65,18 @@ export interface EventPageQuery<
   /** Most events to return, at least 1. */
   limit: number;
   /**
-   * The order, newest first when left out. `field` is the time field or a
-   * `@Filterable` field that is not `json`. Events with equal values follow
+   * The order, newest first when left out. Events with equal values follow
    * their time, then their `_id`, in the same direction.
    */
-  sort?: { field?: FieldName<E>; direction?: EventDirection };
+  sort?: {
+    /**
+     * The time field, `_id`, or a `@Filterable` field that is not `json`. The
+     * time field when left out.
+     */
+    field?: FieldName<E>;
+    /** `desc` when left out. */
+    direction?: EventDirection;
+  };
   /** Continues after this event. Only in time order, and never with `offset`. */
   after?: EventCursor;
   /** Events to skip, for numbered pages. */
@@ -81,7 +88,7 @@ export interface EventPageQuery<
   fields?: readonly Path[];
 }
 
-/** A page of events. */
+/** One page of a read, and where the next one starts. */
 export interface EventPage<Row> {
   /** The events, in the order asked for. */
   events: Row[];
@@ -105,12 +112,13 @@ export interface EventExportQuery<
   fields?: readonly Path[];
 }
 
-/** The length of a time bucket: a named one, or any number of milliseconds. */
+/** The length of a time bucket: a named one, or a whole number of milliseconds, at least 1. */
 export type EventInterval = "minute" | "hour" | "day" | number;
 
 /**
  * What a group shares: the value of a field, of a `json` path that holds
- * strings, numbers or booleans, or a time bucket. Buckets are counted from `origin`, midnight UTC when left out.
+ * strings, numbers or booleans, or a time bucket. Buckets are counted from
+ * `origin`, midnight UTC when left out.
  */
 export type EventGroup<Path extends string> =
   | Path

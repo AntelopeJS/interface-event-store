@@ -53,7 +53,6 @@ function isSameKind(left: Found, right: Found): boolean {
   );
 }
 
-/** Negative, zero or positive as `left` sorts before, with or after `right`. */
 function compare(left: Found, right: Found): number {
   if (left === undefined || right === undefined) {
     return Number(left !== undefined) - Number(right !== undefined);
@@ -193,11 +192,6 @@ function pickedFrom(
   return structuredClone(picked);
 }
 
-/**
- * The reference provider: it keeps events in memory and does what the contract
- * says, nothing more. An appended event is readable a few milliseconds later,
- * so a caller that counts on reading its own writes fails here too.
- */
 export function CreateMemoryProvider(): EventStoreProvider {
   const tables = new Map<string, Table>();
 

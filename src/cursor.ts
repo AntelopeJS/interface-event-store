@@ -2,7 +2,6 @@ import { isValidDate } from "./kinds";
 import type { EventCursor } from "./query";
 import type { StoredEvent } from "./value";
 
-/** Where a read in time order goes on after an event a provider returned. */
 export function cursorAfter(
   event: StoredEvent,
   timeField: string,

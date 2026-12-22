@@ -182,7 +182,6 @@ export function RegisterEventStream(
   };
 }
 
-/** The definition `@RegisterEventStream` gave a class. */
 export function streamDefinitionOf(type: EventClass): EventStreamDefinition {
   const { definition } = GetMetadata(type, EventMetadata);
   if (!definition) {

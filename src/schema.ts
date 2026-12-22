@@ -27,7 +27,7 @@ export interface EventStreamSchema {
   fields: Record<string, EventFieldSchema>;
 }
 
-/** How long events are kept: a number of days, fractions allowed, or forever. */
+/** How long events are kept: a positive number of days, fractions allowed, or forever. */
 export type EventRetention = { days: number } | "forever";
 
 /**
