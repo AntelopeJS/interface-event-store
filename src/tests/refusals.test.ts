@@ -3,22 +3,14 @@ import assert from "node:assert/strict";
 import {
   type EventCondition,
   type EventStream,
-  type EventValue,
   GetEventStream,
   PurgeWorkspace,
 } from "../index";
 import { at, newWorkspace, Visit } from "./helpers/streams";
+import { unchecked } from "./helpers/unchecked";
 
 const VISIT = { at: at("01:00:00"), page: "/a" };
 const NOT_A_DATE = new Date(Number.NaN);
-
-/**
- * `typed` with values its type refuses, as a caller without types can pass them.
- */
-const unchecked = <T extends object>(
-  typed: T,
-  values: Record<string, EventValue>,
-): T => Object.assign(typed, values);
 
 describe("refusals, before a call reaches the provider", () => {
   let visits: EventStream<Visit>;

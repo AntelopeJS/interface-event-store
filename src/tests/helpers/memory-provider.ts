@@ -1,25 +1,24 @@
 import {
   CheckStreamEvolution,
+  type EventAggregateRequest,
   type EventAggregateRow,
-  type EventCondition,
   type EventGroupRequest,
   type EventMeasureRequest,
-  type EventAggregateRequest,
   type EventPageRequest,
   type EventPartition,
   type EventScalar,
   type EventSelection,
   type EventStoreProvider,
   type EventStreamDefinition,
+  type EventStreamSchema,
   type EventValue,
-  type JsonValue,
   type StoredEvent,
 } from "../../index";
-import { isFiniteNumber, isScalar, isString, isValidDate } from "../../kinds";
+import { isJsonObject, isScalar, isValidDate, valueAt } from "../../kinds";
+import { RollupTable } from "./memory-rollup-table";
+import { compare, figureValuesOf, meets, sumOf } from "./memory-values";
 
 const VISIBLE_AFTER_MS = 5;
-
-type Found = EventValue | undefined;
 
 interface Row {
   tenantId?: string;
@@ -27,73 +26,11 @@ interface Row {
 }
 
 interface Table {
-  stored: EventStreamDefinition;
+  stored: EventStreamSchema;
   declared?: EventStreamDefinition;
   refusal?: unknown;
   rows: Map<string, Row>;
-}
-
-function isJsonObject(value: Found): value is Record<string, JsonValue> {
-  return typeof value === "object" && value !== null && !isValidDate(value);
-}
-
-function valueAt(event: StoredEvent, path: string): Found {
-  const [root, ...keys] = path.split(".");
-  let value: Found = Object.hasOwn(event, root) ? event[root] : undefined;
-  for (const key of keys) {
-    value =
-      isJsonObject(value) && Object.hasOwn(value, key) ? value[key] : undefined;
-  }
-  return value ?? undefined;
-}
-
-function isSameKind(left: Found, right: Found): boolean {
-  return [isString, isFiniteNumber, isValidDate].some(
-    (isKind) => isKind(left) && isKind(right),
-  );
-}
-
-function compare(left: Found, right: Found): number {
-  if (left === undefined || right === undefined) {
-    return Number(left !== undefined) - Number(right !== undefined);
-  }
-  if (isString(left) && isString(right)) {
-    return Number(left > right) - Number(left < right);
-  }
-  return Number(left) - Number(right);
-}
-
-function equals(value: Found, operand: EventScalar | null): boolean {
-  if (operand === null) return value === undefined;
-  return (
-    value === operand ||
-    (isSameKind(value, operand) && compare(value, operand) === 0)
-  );
-}
-
-function contains(value: Found, text: string): boolean {
-  return isString(value) && value.toLowerCase().includes(text.toLowerCase());
-}
-
-function meets(event: StoredEvent, condition: EventCondition): boolean {
-  if ("any" in condition) {
-    return condition.any.some((each) => meets(event, each));
-  }
-  if ("all" in condition) {
-    return condition.all.every((each) => meets(event, each));
-  }
-  const value = valueAt(event, condition.field);
-  if (condition.op === "eq") return equals(value, condition.value);
-  if (condition.op === "ne") return !equals(value, condition.value);
-  if (condition.op === "in") {
-    return condition.value.some((each) => equals(value, each));
-  }
-  if (condition.op === "contains") return contains(value, condition.value);
-  if (condition.op === "notContains") return !contains(value, condition.value);
-  if (!isSameKind(value, condition.value)) return false;
-  const order = compare(value, condition.value);
-  if (order === 0) return condition.op === "lte" || condition.op === "gte";
-  return condition.op.startsWith(order < 0 ? "lt" : "gt");
+  rollups: RollupTable;
 }
 
 function groupValueOf(
@@ -115,13 +52,10 @@ function figureOf(
   measure: EventMeasureRequest,
 ): EventScalar | null {
   if (measure.op === "count") return events.length;
-  const values = events
-    .map((event) => valueAt(event, measure.path))
-    .filter((value) => isFiniteNumber(value) || isValidDate(value))
-    .sort(compare);
+  const values = figureValuesOf(events, measure.path);
   if (measure.op === "min") return values[0] ?? null;
   if (measure.op === "max") return values.at(-1) ?? null;
-  const sum = values.reduce<number>((total, value) => total + Number(value), 0);
+  const sum = sumOf(values);
   if (measure.op === "sum") return sum;
   return values.length > 0 ? sum / values.length : null;
 }
@@ -184,12 +118,27 @@ function pickedFrom(
     let holder = picked[root];
     if (!isJsonObject(holder)) picked[root] = holder = {};
     for (const key of keys) {
-      const next: Found = holder[key];
+      const next: EventValue | undefined = holder[key];
       holder = isJsonObject(next) ? next : (holder[key] = {});
     }
     holder[leaf] = value;
   }
   return structuredClone(picked);
+}
+
+function eventsIn(
+  { stored, rows }: Table,
+  { tenantId, from, to, filter }: EventSelection,
+): StoredEvent[] {
+  return [...rows.values()].flatMap((row) => {
+    const time = Number(valueAt(row.event, stored.timeField));
+    const isSelected =
+      row.tenantId === tenantId &&
+      (!from || time >= from.getTime()) &&
+      (!to || time < to.getTime()) &&
+      filter.every((condition) => meets(row.event, condition));
+    return isSelected ? row.event : [];
+  });
 }
 
 export function CreateMemoryProvider(): EventStoreProvider {
@@ -202,34 +151,23 @@ export function CreateMemoryProvider(): EventStoreProvider {
     return table;
   };
 
-  const selected = (selection: EventSelection): StoredEvent[] => {
-    const { stored, rows } = tableOf(selection.stream);
-    return [...rows.values()]
-      .filter(({ tenantId, event }) => {
-        const time = Number(valueAt(event, stored.timeField));
-        return (
-          tenantId === selection.tenantId &&
-          (!selection.from || time >= selection.from.getTime()) &&
-          (!selection.to || time < selection.to.getTime()) &&
-          selection.filter.every((condition) => meets(event, condition))
-        );
-      })
-      .map(({ event }) => event);
-  };
+  const selected = (selection: EventSelection): StoredEvent[] =>
+    eventsIn(tableOf(selection.stream), selection);
 
   return {
     streams: {
       register(name, declared) {
         const known = tables.get(name);
         if (!known) {
-          tables.set(name, { stored: declared, declared, rows: new Map() });
+          const stored = CheckStreamEvolution(undefined, declared);
+          const rollups = new RollupTable();
+          tables.set(name, { stored, declared, rows: new Map(), rollups });
           return;
         }
         known.declared = declared;
         known.refusal = undefined;
         try {
-          CheckStreamEvolution(known.stored, declared);
-          known.stored = declared;
+          known.stored = CheckStreamEvolution(known.stored, declared);
         } catch (refusal) {
           known.refusal = refusal;
         }
@@ -269,8 +207,9 @@ export function CreateMemoryProvider(): EventStoreProvider {
       return aggregated(selected(selection), request, timeField);
     },
     async purge(selection) {
-      const { rows } = tableOf(selection.stream);
+      const { rows, rollups, stored } = tableOf(selection.stream);
       for (const { _id } of selected(selection)) rows.delete(_id);
+      rollups.purge(stored, selection);
     },
     async rewrite(selection, set) {
       for (const event of selected(selection)) {
@@ -279,17 +218,46 @@ export function CreateMemoryProvider(): EventStoreProvider {
           else event[field] = structuredClone(value);
         }
       }
+      const { rollups, stored } = tableOf(selection.stream);
+      rollups.rewrite(stored, selection, set);
     },
     async listStreams() {
       return [...tables.values()].flatMap(({ declared }) => declared ?? []);
     },
     async listTenants(stream) {
-      const { rows } = tableOf(stream);
+      const { rows, rollups } = tableOf(stream);
       return [
-        ...new Set(
-          [...rows.values()].flatMap(({ tenantId }) => tenantId ?? []),
-        ),
+        ...new Set([
+          ...[...rows.values()].flatMap(({ tenantId }) => tenantId ?? []),
+          ...rollups.tenants(),
+        ]),
       ];
+    },
+    async expireEvents(partition, to) {
+      const { rows, rollups, declared } = tableOf(partition.stream);
+      const expired = selected({ ...partition, to, filter: [] });
+      if (declared) rollups.keep(declared, partition, expired);
+      for (const { _id } of expired) rows.delete(_id);
+    },
+    async readRollup(selection, request) {
+      const { rollups, stored } = tableOf(selection.stream);
+      const { stream, tenantId } = selection;
+      const events = selected({ stream, tenantId, filter: [] });
+      return rollups.read(stored, selection, request, events);
+    },
+    async readKeptRows(selection, limit) {
+      const { rollups, stored } = tableOf(selection.stream);
+      return structuredClone(rollups.readKept(stored, selection, limit));
+    },
+    async writeKeptRows(partition, rollup, rows) {
+      const { rollups } = tableOf(partition.stream);
+      const written = structuredClone(rows);
+      setTimeout(() => {
+        rollups.writeKept(partition, rollup, written);
+      }, VISIBLE_AFTER_MS);
+    },
+    async purgeKeptRows(selection) {
+      tableOf(selection.stream).rollups.purgeKept(selection);
     },
   };
 }

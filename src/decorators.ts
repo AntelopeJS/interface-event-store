@@ -1,11 +1,13 @@
 import { GetMetadata } from "@antelopejs/interface-core";
 import { MakePropertyDecorator } from "@antelopejs/interface-core/decorators";
 
-import { isString } from "./kinds";
+import { isName, isString } from "./kinds";
 import { internal } from "./provider";
 import type {
   EventFieldSchema,
   EventFieldType,
+  EventRetentionPolicy,
+  EventRollupDefinition,
   EventStreamDefinition,
   EventStreamOptions,
   EventStreamScope,
@@ -116,14 +118,12 @@ export const Filterable = MakePropertyDecorator(
   },
 );
 
-const STREAM_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
-
 function schemaOf(
   type: EventClass,
   name: string,
   metadata: EventMetadata,
-): EventStreamSchema {
-  if (!STREAM_NAME.test(name)) {
+): Omit<EventStreamSchema, "rollups"> {
+  if (!isName(name)) {
     throw new TypeError(
       `"${name}" cannot name an event stream: use letters, digits and underscores, starting with a letter`,
     );
@@ -191,16 +191,20 @@ function checkIndexes(
   }
 }
 
-function takesNoWorkspace(
-  options: EventStreamOptions<[tenantId: string]>,
-): options is EventStreamOptions<[]> {
+type Retained<Args extends unknown[]> = {
+  retention: EventRetentionPolicy<Args>;
+};
+
+function takesNoWorkspace<Options extends Retained<[tenantId: string]>>(
+  options: Options,
+): options is Options & Retained<[]> {
   return (
     typeof options.retention !== "function" || options.retention.length === 0
   );
 }
 
 function definitionOf(
-  schema: EventStreamSchema,
+  schema: Omit<EventStreamSchema, "rollups">,
   options: EventStreamOptions<[tenantId: string]>,
 ): EventStreamDefinition {
   if (schema.scope === "workspace") {
@@ -249,4 +253,31 @@ export function streamDefinitionOf(type: EventClass): EventStreamDefinition {
     );
   }
   return definition;
+}
+
+export function addRollup(
+  type: EventClass,
+  name: string,
+  rollup: EventRollupDefinition<[tenantId: string]>,
+): void {
+  const definition = streamDefinitionOf(type);
+  if (!isName(name) || Object.hasOwn(definition.rollups ?? {}, name)) {
+    throw new TypeError(
+      `"${name}" cannot name a rollup of ${definition.name}: use letters, digits and underscores, starting with a letter, and a name the stream does not have yet`,
+    );
+  }
+  const metadata = GetMetadata(type, EventMetadata);
+  if (definition.scope === "workspace") {
+    const rollups = { ...definition.rollups, [name]: rollup };
+    metadata.definition = { ...definition, rollups };
+  } else {
+    if (!takesNoWorkspace(rollup)) {
+      throw new TypeError(
+        `${definition.name} is project-wide: the retention of its rollup ${name} cannot depend on a workspace`,
+      );
+    }
+    const rollups = { ...definition.rollups, [name]: rollup };
+    metadata.definition = { ...definition, rollups };
+  }
+  internal.streams.register(definition.name, metadata.definition);
 }

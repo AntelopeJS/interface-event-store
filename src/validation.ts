@@ -8,6 +8,7 @@ import type {
 } from "./provider";
 import type {
   EventCondition,
+  EventDirection,
   EventGroup,
   EventInterval,
   EventMatch,
@@ -44,15 +45,19 @@ const EPOCH = new Date(0);
 const isJsonOperand = (value: EventValue) =>
   isString(value) || isFiniteNumber(value) || isBoolean(value);
 
-const OPERANDS: Record<EventFieldType, (value: EventValue) => boolean> = {
-  string: isString,
-  number: isFiniteNumber,
-  date: isValidDate,
-  boolean: isBoolean,
-  json: isJsonOperand,
-};
+export const OPERANDS: Record<EventFieldType, (value: EventValue) => boolean> =
+  {
+    string: isString,
+    number: isFiniteNumber,
+    date: isValidDate,
+    boolean: isBoolean,
+    json: isJsonOperand,
+  };
 
-function refuse(definition: EventStreamDefinition, problem: string): never {
+export function refuse(
+  definition: EventStreamDefinition,
+  problem: string,
+): never {
   throw new TypeError(`Event stream ${definition.name}: ${problem}`);
 }
 
@@ -64,7 +69,7 @@ function fieldNamed(
   return refuse(definition, `${name} is not a declared field`);
 }
 
-function fieldAt(
+export function fieldAt(
   definition: EventStreamDefinition,
   path: string,
 ): EventFieldSchema {
@@ -88,19 +93,20 @@ function filterableAt(
   return type;
 }
 
-function checkCondition(
+export function checkCondition(
   definition: EventStreamDefinition,
   condition: EventCondition,
+  typeOf: (field: string) => EventFieldType,
 ): void {
   if ("any" in condition) {
-    for (const each of condition.any) checkCondition(definition, each);
+    for (const each of condition.any) checkCondition(definition, each, typeOf);
     return;
   }
   if ("all" in condition) {
-    for (const each of condition.all) checkCondition(definition, each);
+    for (const each of condition.all) checkCondition(definition, each, typeOf);
     return;
   }
-  const type = filterableAt(definition, condition.field);
+  const type = typeOf(condition.field);
   if (!acceptsOperand(type, condition)) {
     refuse(
       definition,
@@ -152,17 +158,28 @@ export function partitionOf(
   return { stream: definition.name, tenantId };
 }
 
-export function selectionOf<E>(
+export function checkBounds(
   definition: EventStreamDefinition,
-  partition: EventPartition,
-  { from, to, filter = [] }: EventMatch<E>,
-): EventSelection {
+  { from, to }: { from?: Date; to?: Date },
+): void {
   for (const bound of [from, to]) {
     if (bound !== undefined && !isValidDate(bound)) {
       refuse(definition, "from and to must be valid dates");
     }
   }
-  for (const condition of filter) checkCondition(definition, condition);
+}
+
+export function selectionOf<E>(
+  definition: EventStreamDefinition,
+  partition: EventPartition,
+  { from, to, filter = [] }: EventMatch<E>,
+): EventSelection {
+  checkBounds(definition, { from, to });
+  for (const condition of filter) {
+    checkCondition(definition, condition, (field) =>
+      filterableAt(definition, field),
+    );
+  }
   return { ...partition, from, to, filter };
 }
 
@@ -247,7 +264,7 @@ export function rewriteOf<E>(
   return values;
 }
 
-function checkCount(
+export function checkCount(
   definition: EventStreamDefinition,
   name: string,
   value: number,
@@ -266,6 +283,15 @@ export function countLimitOf(
   return limit;
 }
 
+export function checkDirection(
+  definition: EventStreamDefinition,
+  direction: EventDirection,
+): void {
+  if (direction !== "asc" && direction !== "desc") {
+    refuse(definition, "a sort direction is asc or desc");
+  }
+}
+
 export function pageRequestOf(
   definition: EventStreamDefinition,
   page: Omit<EventPageRequest, "sort" | "offset"> & {
@@ -277,9 +303,7 @@ export function pageRequestOf(
   const { field = definition.timeField, direction = "desc" } = page.sort ?? {};
   checkCount(definition, "limit", limit, 1);
   checkCount(definition, "offset", offset, 0);
-  if (direction !== "asc" && direction !== "desc") {
-    refuse(definition, "a sort direction is asc or desc");
-  }
+  checkDirection(definition, direction);
   if (field.includes(".") || filterableAt(definition, field) === "json") {
     refuse(definition, `${field} is json, it cannot sort`);
   }
@@ -321,7 +345,7 @@ function measureOf(
   return { as: "", op: "max", path: measure.max };
 }
 
-function measureRequestOf(
+export function measureRequestOf(
   definition: EventStreamDefinition,
   as: string,
   measure: EventMeasure<string>,

@@ -12,9 +12,21 @@ export {
   TimeField,
   WorkspaceEvent,
 } from "./decorators";
+export {
+  type EventRollupRewrite,
+  KeptRowsPurged,
+  KeptRowsRewritten,
+} from "./kept-rows";
 export { ApplyEventRetention, PurgeWorkspace } from "./maintenance";
 export * from "./provider";
 export type * from "./query";
+export {
+  type EventRollup,
+  type EventRollupDeclaration,
+  GetEventRollup,
+  RegisterEventRollup,
+} from "./rollup";
+export type * from "./rollup-query";
 export * from "./schema";
 export { type EventStream, GetEventStream } from "./stream";
 export type * from "./value";

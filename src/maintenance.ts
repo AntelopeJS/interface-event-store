@@ -1,68 +1,58 @@
-import { isValidDate } from "./kinds";
 import { type EventPartition, internal } from "./provider";
+import { bucketExpiryOf } from "./retention";
 import { runAll } from "./run-all";
-import type {
-  EventRetention,
-  EventRetentionPolicy,
-  EventRetentionReader,
-  EventStreamDefinition,
-} from "./schema";
+import type { EventStreamDefinition } from "./schema";
 import { partitionOf } from "./validation";
 
-const MS_PER_DAY = 86_400_000;
-
-function isReader<Args extends unknown[]>(
-  policy: EventRetentionPolicy<Args>,
-): policy is EventRetentionReader<Args> {
-  return typeof policy === "function";
-}
-
-async function readRetention<Args extends unknown[]>(
-  policy: EventRetentionPolicy<Args>,
-  ...args: Args
-): Promise<EventRetention> {
-  return isReader(policy) ? policy(...args) : policy;
-}
-
-async function purgeExpired(
+function expiriesIn(
   partition: EventPartition,
-  retention: EventRetention,
-): Promise<void> {
-  if (retention === "forever") return;
-  const to = new Date(Date.now() - retention.days * MS_PER_DAY);
-  if (!isValidDate(to) || retention.days <= 0) {
-    throw new RangeError(
-      `Event stream ${partition.stream}: a retention is a positive number of days, or "forever"`,
-    );
-  }
-  await internal.purge({ ...partition, to, filter: [] });
+  { name, retention, rollups = {} }: EventStreamDefinition,
+): (() => Promise<void>)[] {
+  const stream = `Event stream ${name}`;
+  return [
+    async () => {
+      const kept = Object.values(rollups);
+      const to = await bucketExpiryOf(stream, retention, partition, kept);
+      if (to) await internal.expireEvents(partition, to);
+    },
+    ...Object.entries(rollups).map(([rollup, kept]) => async () => {
+      const what = `${stream}, rollup ${rollup}`;
+      const to = await bucketExpiryOf(what, kept.retention, partition, [kept]);
+      if (!to) return;
+      await internal.purgeKeptRows({ ...partition, rollup, to, filter: [] });
+    }),
+  ];
 }
 
-async function applyRetention(
+function retentionsOf(
   definition: EventStreamDefinition,
-): Promise<void> {
-  const { name: stream } = definition;
-  if (definition.scope === "project") {
-    await purgeExpired({ stream }, await readRetention(definition.retention));
-    return;
-  }
-  const { retention } = definition;
-  if (retention === "forever") return;
-  const tenants = await internal.listTenants(stream);
-  await runAll(
-    `The retention of event stream ${stream} failed for some workspaces`,
-    tenants.map((tenantId) => async () => {
-      await purgeExpired(
-        { stream, tenantId },
-        await readRetention(retention, tenantId),
+): (() => Promise<void>)[] {
+  const { name: stream, scope, retention, rollups = {} } = definition;
+  if (scope === "project") return expiriesIn({ stream }, definition);
+  const policies = [
+    retention,
+    ...Object.values(rollups).map((rollup) => rollup.retention),
+  ];
+  if (policies.every((policy) => policy === "forever")) return [];
+  return [
+    async () => {
+      const tenants = await internal.listTenants(stream);
+      await runAll(
+        `The retention of event stream ${stream} failed for some workspaces`,
+        tenants.flatMap((tenantId) =>
+          expiriesIn({ stream, tenantId }, definition),
+        ),
       );
-    }),
-  );
+    },
+  ];
 }
 
 /**
- * Purges the events each declared stream no longer keeps, reading each
- * retention now.
+ * Purges the events each declared stream no longer keeps, and the rows each
+ * declared rollup no longer keeps, reading each retention now. The figures of a
+ * rollup outlive the events: a bucket goes whole, so the events of a stream with
+ * a daily rollup stay until their whole day, in UTC, is past the retention.
+ *
  * A provider applies retention at least once a day and may do it with this
  * function. A module calls it to apply a retention just shortened.
  *
@@ -72,13 +62,14 @@ export async function ApplyEventRetention(): Promise<void> {
   const streams = await internal.listStreams();
   await runAll(
     "The retention of some event streams failed",
-    streams.map((definition) => () => applyRetention(definition)),
+    streams.flatMap(retentionsOf),
   );
 }
 
 /**
- * Deletes the events a workspace has in every workspace stream declared now on
- * the provider the module is bound to. Project-wide streams keep theirs.
+ * Deletes the events and the figures a workspace has in every workspace stream
+ * declared now on the provider the module is bound to. Project-wide streams keep
+ * theirs.
  *
  * A stream that no running module declares keeps its events. An event appended
  * a moment before the call, not readable yet, may stay.
