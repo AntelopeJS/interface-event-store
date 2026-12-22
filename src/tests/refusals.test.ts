@@ -1,10 +1,24 @@
 import assert from "node:assert/strict";
 
-import { type EventStream, GetEventStream, PurgeWorkspace } from "../index";
+import {
+  type EventCondition,
+  type EventStream,
+  type EventValue,
+  GetEventStream,
+  PurgeWorkspace,
+} from "../index";
 import { at, newWorkspace, Visit } from "./helpers/streams";
 
 const VISIT = { at: at("01:00:00"), page: "/a" };
 const NOT_A_DATE = new Date(Number.NaN);
+
+/**
+ * `typed` with values its type refuses, as a caller without types can pass them.
+ */
+const unchecked = <T extends object>(
+  typed: T,
+  values: Record<string, EventValue>,
+): T => Object.assign(typed, values);
 
 describe("refusals, before a call reaches the provider", () => {
   let visits: EventStream<Visit>;
@@ -117,5 +131,73 @@ describe("refusals, before a call reaches the provider", () => {
   it("refuses to open or purge a workspace without its id", async () => {
     assert.throws(() => GetEventStream(Visit, ""), /the id of a workspace/);
     await assert.rejects(PurgeWorkspace(""), /the id of a workspace/);
+  });
+});
+
+describe("refusals on a boolean field", () => {
+  let visits: EventStream<Visit>;
+
+  beforeEach(() => {
+    visits = GetEventStream(Visit, newWorkspace());
+  });
+
+  it("refuses the operators that order or search, and a value that is no boolean", async () => {
+    const refused = [
+      { op: "lt", value: true },
+      { op: "lte", value: true },
+      { op: "gt", value: false },
+      { op: "gte", value: false },
+      { op: "contains", value: "true" },
+      { op: "notContains", value: "true" },
+      { op: "eq", value: "true" },
+      { op: "ne", value: 0 },
+      { op: "in", value: [true, "false"] },
+    ];
+    for (const values of refused) {
+      const condition: EventCondition<"bounced"> = unchecked(
+        { field: "bounced", op: "eq", value: true },
+        values,
+      );
+      await assert.rejects(visits.count({ filter: [condition] }), {
+        name: "TypeError",
+        message: new RegExp(`: ${values.op} on the boolean bounced`),
+      });
+    }
+  });
+
+  it("refuses to add up or compare booleans", async () => {
+    const refused = {
+      sum: { sum: "bounced" },
+      avg: { avg: "bounced" },
+      min: { min: "bounced" },
+      max: { max: "bounced" },
+    } as const;
+
+    for (const [op, figure] of Object.entries(refused)) {
+      await assert.rejects(visits.aggregate({ measures: { figure } }), {
+        name: "TypeError",
+        message: new RegExp(`${op} cannot take the boolean bounced`),
+      });
+    }
+  });
+
+  it("refuses to append or rewrite a value that is no boolean", async () => {
+    const problem = {
+      name: "TypeError",
+      message: /bounced must hold a boolean/,
+    };
+
+    for (const bounced of ["false", 0]) {
+      const event = unchecked({ ...VISIT }, { bounced });
+      await assert.rejects(visits.append([VISIT, event]), problem);
+      await assert.rejects(
+        visits.rewrite({
+          to: at("02:00:00"),
+          set: unchecked({}, { bounced }),
+        }),
+        problem,
+      );
+    }
+    assert.equal(await visits.count(), 0);
   });
 });

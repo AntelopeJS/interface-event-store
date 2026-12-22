@@ -22,6 +22,7 @@ export class Visit extends WorkspaceEvent {
   @Filterable() @EventField("string") declare page: string;
   @Filterable() @EventField("number") declare duration?: number;
   @Filterable() @EventField("date") declare leftAt?: Date;
+  @Filterable() @EventField("boolean") declare bounced?: boolean;
   @Filterable() @EventField("json") declare actor?: Actor;
   @EventField("json") declare details?: unknown;
 }

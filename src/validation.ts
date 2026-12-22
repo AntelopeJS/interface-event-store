@@ -48,6 +48,7 @@ const OPERANDS: Record<EventFieldType, (value: EventValue) => boolean> = {
   string: isString,
   number: isFiniteNumber,
   date: isValidDate,
+  boolean: isBoolean,
   json: isJsonOperand,
 };
 
