@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
+import { isDeepStrictEqual } from "node:util";
 
 import type { EventStream, NewEvent } from "../../index";
 
@@ -28,4 +29,18 @@ export async function appended<E extends { _id: string }>(
     stream.count({ filter: [{ field: "_id", op: "in", value: ids }] }),
   );
   return ids;
+}
+
+/** Reads a rollup until it answers as expected, a few seconds after a call. */
+export async function assertBecomes<Answer>(
+  read: () => Promise<Answer>,
+  expected: Answer,
+): Promise<void> {
+  const deadline = Date.now() + READABLE_WITHIN_MS;
+  let answer = await read();
+  while (!isDeepStrictEqual(answer, expected) && Date.now() < deadline) {
+    await sleep(POLL_EVERY_MS);
+    answer = await read();
+  }
+  assert.deepEqual(answer, expected);
 }

@@ -4,6 +4,7 @@ import {
 } from "@antelopejs/interface-core";
 
 import type { EventCondition, EventCursor, EventDirection } from "./query";
+import type { EventAverage } from "./rollup-query";
 import type { EventStreamDefinition } from "./schema";
 import type { EventScalar, EventValue, StoredEvent } from "./value";
 
@@ -89,6 +90,56 @@ export interface EventAggregateRequest {
 /** One group, its values and figures by name. */
 export type EventAggregateRow = Record<string, EventScalar | null>;
 
+/** The rows of a rollup, in one partition, a call is about. */
+export interface EventRollupSelection extends EventPartition {
+  /** Name of the rollup. */
+  rollup: string;
+  /** Buckets that start at this instant or after. */
+  from?: Date;
+  /** Buckets that start strictly before this instant. */
+  to?: Date;
+  /**
+   * Conditions on the groups, by their names. An empty group is an empty field
+   * to them. Empty, all rows match.
+   */
+  filter: readonly EventCondition[];
+}
+
+/** How to merge, order and bound the rows of a rollup. */
+export interface EventRollupRequest {
+  /**
+   * What splits the rows: names of groups, and `start` for the buckets. Rows
+   * alike in all of it are merged. Empty, everything is one row, even when
+   * nothing matches.
+   */
+  groupBy: readonly string[];
+  /**
+   * What the rows are ordered on, the first name first. It ends with every name
+   * of `groupBy`, so no two rows tie. Empty values come first when ascending.
+   */
+  order: readonly {
+    /** A name of `groupBy`, or a figure. */
+    field: string;
+    /** The direction of this name. */
+    direction: EventDirection;
+  }[];
+  /** Most rows to return. */
+  limit?: number;
+}
+
+/**
+ * A row of a rollup that is stored on its own, because its events are gone or
+ * never were in the stream.
+ */
+export interface KeptRollupRow {
+  /** The start of its bucket. */
+  start: Date;
+  /** The value of every group by name, `null` for an empty field. */
+  groups: Record<string, EventScalar | null>;
+  /** The figures by name. One left out is empty. */
+  figures: Record<string, number | Date | EventAverage | null>;
+}
+
 /**
  * What a provider implements, attached with
  * `ImplementInterface(eventStore, { internal: provider })`. The package checks
@@ -132,11 +183,15 @@ export interface EventStoreProvider {
     selection: EventSelection,
     request: EventAggregateRequest,
   ): Promise<EventAggregateRow[]>;
-  /** Deletes the selection. Reads no longer return it once this resolves. */
+  /**
+   * Deletes the selection, and the kept rows that {@link KeptRowsPurged} names.
+   * Reads no longer return the events once this resolves.
+   */
   purge(selection: EventSelection): Promise<void>;
   /**
-   * Replaces fields of the selection, `null` emptying one. Reads return the
-   * new values once this resolves.
+   * Replaces fields of the selection, `null` emptying one, and changes the kept
+   * rows that {@link KeptRowsRewritten} names. Reads return the new values once
+   * this resolves.
    */
   rewrite(
     selection: EventSelection,
@@ -147,8 +202,47 @@ export interface EventStoreProvider {
    * every stream reports it instead of skipping its events.
    */
   listStreams(): Promise<EventStreamDefinition[]>;
-  /** The workspaces that hold events of a workspace stream. */
+  /** The workspaces that hold events or kept rows of a workspace stream. */
   listTenants(stream: string): Promise<string[]>;
+  /**
+   * Deletes the events before `to`, whose retention ended, and leaves the
+   * figures alone. It first stores a kept row for each row that a rollup counts
+   * from them, as `aggregate` computes it at that time, unless one is there for
+   * the same bucket and groups. A crash in between loses no figure: called
+   * again, it goes on.
+   *
+   * `to` is the start of a bucket of every declared rollup.
+   */
+  expireEvents(partition: EventPartition, to: Date): Promise<void>;
+  /**
+   * Reads the rows of a rollup: the kept rows, and what the stored events give
+   * for every other bucket and groups. A kept row takes the place of what the
+   * events give for its bucket and groups.
+   */
+  readRollup(
+    selection: EventRollupSelection,
+    request: EventRollupRequest,
+  ): Promise<EventAggregateRow[]>;
+  /**
+   * Reads kept rows alone, the oldest bucket first, in any order within one.
+   * Two that share a bucket and groups, as a rewrite can leave them, come merged
+   * into one.
+   */
+  readKeptRows(
+    selection: EventRollupSelection,
+    limit: number,
+  ): Promise<KeptRollupRow[]>;
+  /**
+   * Stores kept rows. Each takes the place of every kept row of its bucket and
+   * groups. No two of a call share both.
+   */
+  writeKeptRows(
+    partition: EventPartition,
+    rollup: string,
+    rows: readonly KeptRollupRow[],
+  ): Promise<void>;
+  /** Deletes kept rows alone. */
+  purgeKeptRows(selection: EventRollupSelection): Promise<void>;
 }
 
 type Call<Name extends Exclude<keyof EventStoreProvider, "streams">> =
@@ -183,5 +277,25 @@ export namespace internal {
   /** Proxy of `EventStoreProvider.listTenants`. */
   export const listTenants = InterfaceFunction<Call<"listTenants">>(
     "event-store.listTenants",
+  );
+  /** Proxy of `EventStoreProvider.expireEvents`. */
+  export const expireEvents = InterfaceFunction<Call<"expireEvents">>(
+    "event-store.expireEvents",
+  );
+  /** Proxy of `EventStoreProvider.readRollup`. */
+  export const readRollup = InterfaceFunction<Call<"readRollup">>(
+    "event-store.readRollup",
+  );
+  /** Proxy of `EventStoreProvider.readKeptRows`. */
+  export const readKeptRows = InterfaceFunction<Call<"readKeptRows">>(
+    "event-store.readKeptRows",
+  );
+  /** Proxy of `EventStoreProvider.writeKeptRows`. */
+  export const writeKeptRows = InterfaceFunction<Call<"writeKeptRows">>(
+    "event-store.writeKeptRows",
+  );
+  /** Proxy of `EventStoreProvider.purgeKeptRows`. */
+  export const purgeKeptRows = InterfaceFunction<Call<"purgeKeptRows">>(
+    "event-store.purgeKeptRows",
   );
 }

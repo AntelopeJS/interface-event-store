@@ -138,6 +138,14 @@ export type EventMeasure<Path extends string> =
   | { min: Path }
   | { max: Path };
 
+/**
+ * A figure of a rollup: one of `aggregate`, or a count of only the events that
+ * meet every condition. The conditions may read any declared field.
+ */
+export type EventFigure<Path extends string> =
+  | EventMeasure<Path>
+  | { count: readonly EventCondition<Path>[] };
+
 /** How to group the matching events, and what to compute of each group. */
 export interface EventAggregateQuery<
   E,
@@ -150,7 +158,7 @@ export interface EventAggregateQuery<
   measures: Measures;
 }
 
-type GroupValue<E, Group> = Group extends { every: EventInterval }
+export type GroupValue<E, Group> = Group extends { every: EventInterval }
   ? Date
   : Group extends keyof E
     ? NonNullable<E[Group]> | null
@@ -160,7 +168,10 @@ type FigureType<E, Path> = Path extends keyof E
   ? Extract<E[Path], number | Date> | null
   : number | null;
 
-type MeasureValue<E, Measure> = Measure extends "count" | { sum: string }
+export type MeasureValue<E, Measure> = Measure extends
+  | "count"
+  | { count: unknown }
+  | { sum: string }
   ? number
   : Measure extends { avg: string }
     ? number | null

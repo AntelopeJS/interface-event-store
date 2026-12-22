@@ -17,6 +17,7 @@ import { type EventClass, streamDefinitionOf } from "./decorators";
 import { cursorAfter } from "./cursor";
 import { nextMonotonicEventId } from "./event-id";
 import { type EventPartition, internal } from "./provider";
+import { typedRows } from "./typed-rows";
 import {
   aggregateRequestOf,
   countLimitOf,
@@ -87,8 +88,7 @@ class EventStream<E extends { _id: string }> {
       page.sort.field === timeField && found.length > events.length;
     const last = goesOn ? events.at(-1) : undefined;
     return {
-      // SAFETY: a provider cannot know E. The package checks written values against the declared field types, never against the TypeScript types of E.
-      events: events as PickedEvent<E, Path>[],
+      events: typedRows(events),
       ...(last && { next: cursorAfter(last, timeField) }),
     };
   }
@@ -139,8 +139,7 @@ class EventStream<E extends { _id: string }> {
       selectionOf(this.definition, this.partition, query),
       aggregateRequestOf(this.definition, query.groupBy ?? {}, query.measures),
     );
-    // SAFETY: the provider names each value after the group or the figure it was asked for and computes it from a field of a declared type; EventAggregate describes that, but a provider cannot know Groups and Measures.
-    return rows as EventAggregate<E, Groups, Measures>[];
+    return typedRows(rows);
   }
 
   /**

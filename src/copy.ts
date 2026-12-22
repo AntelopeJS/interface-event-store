@@ -14,7 +14,13 @@ export interface EventStoreBinding {
   /** The proxies of that copy, attached to its provider. */
   readonly internal: Pick<
     typeof internal,
-    "append" | "listStreams" | "listTenants" | "read" | "streams"
+    | "append"
+    | "listStreams"
+    | "listTenants"
+    | "read"
+    | "readKeptRows"
+    | "streams"
+    | "writeKeptRows"
   >;
 }
 
@@ -22,6 +28,11 @@ export interface EventStoreBinding {
 export interface CopiedEvents extends EventPartition {
   /** Events read from the source, the ones the target already held included. */
   events: number;
+  /**
+   * Rows of its rollups read from the source, for the buckets whose events are
+   * gone. Absent when the stream has no rollup.
+   */
+  keptRows?: number;
 }
 
 async function partitionsOf(
@@ -59,6 +70,38 @@ async function copyPartition(
   return { ...partition, events };
 }
 
+/**
+ * Copies one rollup, whole buckets at a time: a page may stop inside its last
+ * bucket, so the next one starts there again. A bucket larger than a page is
+ * read again in a larger one.
+ */
+async function copyKeptRows(
+  from: EventStoreBinding,
+  to: EventStoreBinding,
+  partition: EventPartition,
+  { rollup, pageSize }: { rollup: string; pageSize: number },
+): Promise<number> {
+  let copied = 0;
+  let limit = pageSize;
+  let start: Date | undefined;
+  do {
+    const page = await from.internal.readKeptRows(
+      { ...partition, rollup, from: start, filter: [] },
+      limit,
+    );
+    const cut = page.length === limit ? page.at(-1)?.start : undefined;
+    const whole = cut ? page.filter((row) => row.start < cut) : page;
+    if (whole.length > 0) {
+      await to.internal.writeKeptRows(partition, rollup, whole);
+    } else {
+      limit *= 2;
+    }
+    copied += whole.length;
+    start = cut;
+  } while (start);
+  return copied;
+}
+
 async function streamsOf({
   internal: { listStreams },
 }: EventStoreBinding): Promise<Map<string, EventStreamDefinition>> {
@@ -85,8 +128,10 @@ async function whileDeclaredOn(
 
 /**
  * Copies every stream of a provider to another one, workspace by workspace and
- * page by page. An event keeps its `_id`, so a copy run again adds what is new
- * and duplicates nothing.
+ * page by page, then the rows of its rollups whose events are gone. The target
+ * counts the others from the events. An event keeps its `_id`, and a row takes
+ * the place of the one of the same bucket and groups, so a copy run again adds
+ * what is new and duplicates nothing.
  *
  * It covers the streams the running modules declare on either provider, so it
  * works before the project changes provider and after, for the events appended
@@ -98,7 +143,7 @@ async function whileDeclaredOn(
  *
  * @param from The package bound to the provider to read
  * @param to The package bound to the provider to fill
- * @param options Events per page, 1000 when left out
+ * @param options Events, or rows of a rollup, per page, 1000 when left out
  * @returns What was copied, by stream and workspace
  * @throws {AggregateError} Once every stream was tried, when some failed: run
  * it again
@@ -123,10 +168,17 @@ export async function CopyEventStreams(
         ...(onTarget.has(definition.name) ? [] : [to]),
       ];
       await whileDeclaredOn(undeclaredOn, definition, async () => {
-        const { timeField } = definition;
+        const { timeField, rollups } = definition;
         for (const partition of await partitionsOf(from, definition)) {
           const page = { timeField, pageSize };
-          copied.push(await copyPartition(from, to, partition, page));
+          const events = await copyPartition(from, to, partition, page);
+          copied.push(events);
+          if (!rollups) continue;
+          events.keptRows = 0;
+          for (const rollup of Object.keys(rollups)) {
+            const rows = { rollup, pageSize };
+            events.keptRows += await copyKeptRows(from, to, partition, rows);
+          }
         }
       });
     }),
