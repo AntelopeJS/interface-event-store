@@ -1,0 +1,87 @@
+{
+  "name": "@antelopejs/interface-event-store",
+  "version": "0.1.0",
+  "description": "AntelopeJS interface for logs and event data: append, read, aggregate, purge and copy event streams",
+  "keywords": [
+    "antelopejs",
+    "audit-log",
+    "event-store",
+    "interface",
+    "logs"
+  ],
+  "homepage": "https://github.com/AntelopeJS/interface-event-store/tree/main/docs",
+  "bugs": {
+    "url": "https://github.com/AntelopeJS/interface-event-store/issues"
+  },
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AntelopeJS/interface-event-store.git"
+  },
+  "files": [
+    "dist",
+    "docs"
+  ],
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "build": "rimraf dist && tsc",
+    "format": "oxfmt .",
+    "lint:fix": "oxlint --fix",
+    "lint": "oxlint",
+    "prepack": "pnpm run build",
+    "release": "pnpm run lint && pnpm run typecheck && pnpm run prepack && release-it",
+    "test": "pnpm run build && ajs module test . --timeout 30000",
+    "format:check": "oxfmt --check .",
+    "knip": "knip",
+    "prepare": "node -e \"const{existsSync}=require('fs'),{spawnSync}=require('child_process');const env=Object.assign({},process.env,{GIT_DIR:'.git',GIT_WORK_TREE:'.'});const run=(command,stdio)=>spawnSync(command,{env,stdio,shell:true}).status;if(existsSync('.git')&&run('git rev-parse --git-dir','ignore')===0&&run('lefthook version','ignore')===0)process.exitCode=run('lefthook install','inherit')\"",
+    "checks": "antelopejs-checks",
+    "size": "antelopejs-check-size",
+    "sync": "antelopejs-sync",
+    "sync:check": "antelopejs-sync --check",
+    "typecheck": "tsc --noEmit",
+    "suppressions": "antelopejs-suppressions",
+    "suppressions:update": "antelopejs-suppressions --update",
+    "ci:gates": "npx -y --loglevel=error github:AntelopeJS/.github#v2 docs skills extra module-locks secrets"
+  },
+  "devDependencies": {
+    "@antelopejs/core": "~1.26.0",
+    "@antelopejs/interface-core": "~0.5.1",
+    "@antelopejs/interface-event-store": "link:.",
+    "@antelopejs/tooling-configs": "~0.11.8",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^22.20.8",
+    "eslint-plugin-perfectionist": "^5.11.0",
+    "knip": "^6.34.0",
+    "lefthook": "^2.2.2",
+    "mocha": "^12.0.3",
+    "oxfmt": "^0.82.0",
+    "oxlint": "1.97.0",
+    "oxlint-tsgolint": "^7.0.2001",
+    "release-it": "^21.0.0",
+    "release-it-changelogen": "^0.1.0",
+    "rimraf": "^6.1.3",
+    "typescript": "^5.9.3"
+  },
+  "peerDependencies": {
+    "@antelopejs/interface-core": "~0.5.1"
+  },
+  "packageManager": "pnpm@10.34.10",
+  "antelopeJs": {
+    "test": "src/antelope.test.ts",
+    "docs": {
+      "standard": true
+    }
+  }
+}

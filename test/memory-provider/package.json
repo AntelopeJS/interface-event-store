@@ -1,0 +1,15 @@
+{
+  "name": "event-store-memory",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The in-memory reference provider, loaded as a module by the conformance suite",
+  "main": "../../dist/tests/helpers/memory-module.js",
+  "dependencies": {
+    "@antelopejs/interface-event-store": "~0.1.0"
+  },
+  "antelopeJs": {
+    "implements": [
+      "@antelopejs/interface-event-store"
+    ]
+  }
+}

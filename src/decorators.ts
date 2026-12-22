@@ -1,0 +1,193 @@
+import { GetMetadata } from "@antelopejs/interface-core";
+import { MakePropertyDecorator } from "@antelopejs/interface-core/decorators";
+
+import { isString } from "./kinds";
+import { internal } from "./provider";
+import type {
+  EventFieldType,
+  EventStreamDefinition,
+  EventStreamOptions,
+  EventStreamScope,
+  EventStreamSchema,
+} from "./schema";
+
+/** Base class of the events that belong to one workspace. */
+export abstract class WorkspaceEvent {
+  /** Tells the package that every call names a workspace. */
+  static readonly eventScope = "workspace";
+  /** Set by `append` unless the caller gives one. Unique in the stream, across workspaces. */
+  declare _id: string;
+}
+
+/** Base class of the events that belong to the whole project. */
+export abstract class ProjectEvent {
+  /** Tells the package that no call names a workspace. */
+  static readonly eventScope = "project";
+  /** Set by `append` unless the caller gives one. Unique in the stream. */
+  declare _id: string;
+}
+
+/** A class that extends {@link WorkspaceEvent} or {@link ProjectEvent}. */
+export interface EventClass<
+  E extends { _id: string } = { _id: string },
+  Scope extends EventStreamScope = EventStreamScope,
+> {
+  new (): E;
+  /** Names the class in errors. */
+  readonly name: string;
+  /** Who its events belong to. */
+  readonly eventScope: Scope;
+}
+
+class EventMetadata {
+  static readonly key = Symbol.for(
+    "@antelopejs/interface-event-store/EventMetadata",
+  );
+  readonly fields = new Map<string, EventFieldType>();
+  readonly filterable = new Set<string>();
+  timeField?: string;
+  definition?: EventStreamDefinition;
+
+  inherit(parent: EventMetadata): void {
+    for (const [name, type] of parent.fields) this.fields.set(name, type);
+    for (const name of parent.filterable) this.filterable.add(name);
+    this.timeField = parent.timeField;
+  }
+}
+
+function declareField(
+  type: { name: string },
+  metadata: EventMetadata,
+  key: PropertyKey,
+  fieldType: EventFieldType,
+): string {
+  if (!isString(key) || key === "_id" || key.includes(".")) {
+    throw new TypeError(
+      `${type.name}.${String(key)} cannot be an event field: a field is named by a string without a dot, and _id is set by the event store`,
+    );
+  }
+  metadata.fields.set(key, fieldType);
+  return key;
+}
+
+/** Declares a stored field and its type. */
+export const EventField = MakePropertyDecorator(
+  (target, key, type: EventFieldType) => {
+    const metadata = GetMetadata(target.constructor, EventMetadata);
+    declareField(target.constructor, metadata, key, type);
+  },
+);
+
+/**
+ * Declares the field that dates an event. A stream has exactly one: ranges,
+ * paging and retention read it.
+ */
+export const TimeField = MakePropertyDecorator((target, key) => {
+  const metadata = GetMetadata(target.constructor, EventMetadata);
+  if (metadata.timeField !== undefined && metadata.timeField !== key) {
+    throw new TypeError(
+      `${target.constructor.name} already has the time field ${metadata.timeField}`,
+    );
+  }
+  metadata.timeField = declareField(target.constructor, metadata, key, "date");
+  metadata.filterable.add(metadata.timeField);
+});
+
+/**
+ * Lets reads filter and sort on a declared field, which a provider may index.
+ * On a `json` field, filters reach nested values by path, such as `actor.name`.
+ * `_id` and the time field need no `@Filterable`.
+ */
+export const Filterable = MakePropertyDecorator((target, key) => {
+  GetMetadata(target.constructor, EventMetadata).filterable.add(String(key));
+});
+
+const STREAM_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
+
+function schemaOf(
+  type: EventClass,
+  name: string,
+  metadata: EventMetadata,
+): EventStreamSchema {
+  if (!STREAM_NAME.test(name)) {
+    throw new TypeError(
+      `"${name}" cannot name an event stream: use letters, digits and underscores, starting with a letter`,
+    );
+  }
+  const { timeField } = metadata;
+  if (timeField === undefined) {
+    throw new TypeError(`${type.name} needs a @TimeField()`);
+  }
+  for (const field of metadata.filterable) {
+    if (!metadata.fields.has(field)) {
+      throw new TypeError(
+        `${type.name}.${field} is @Filterable but declares no @EventField`,
+      );
+    }
+  }
+  const fields = Object.fromEntries(
+    [...metadata.fields].map(([field, fieldType]) => [
+      field,
+      { type: fieldType, filterable: metadata.filterable.has(field) },
+    ]),
+  );
+  return { name, scope: type.eventScope, timeField, fields };
+}
+
+function takesNoWorkspace(
+  options: EventStreamOptions<[tenantId: string]>,
+): options is EventStreamOptions<[]> {
+  return (
+    typeof options.retention !== "function" || options.retention.length === 0
+  );
+}
+
+function definitionOf(
+  schema: EventStreamSchema,
+  options: EventStreamOptions<[tenantId: string]>,
+): EventStreamDefinition {
+  if (schema.scope === "workspace") {
+    return { ...schema, scope: schema.scope, ...options };
+  }
+  if (!takesNoWorkspace(options)) {
+    throw new TypeError(
+      `${schema.name} is project-wide: its retention cannot depend on a workspace`,
+    );
+  }
+  return { ...schema, scope: schema.scope, ...options };
+}
+
+/**
+ * Declares an event stream and registers it with the provider the module is
+ * bound to, which creates or extends its table.
+ *
+ * A later declaration may add fields. One that removes a field, changes the
+ * type of one, moves the time field or changes the scope is refused: every
+ * call on the stream then rejects with an {@link IncompatibleStreamError} and
+ * the stored events stay as they are.
+ *
+ * @param name Name of the stream and of its table
+ * @param options Retention, and where existing rows are. The retention of a
+ * {@link WorkspaceEvent} may be a function of the workspace's id
+ */
+export function RegisterEventStream(
+  name: string,
+  options: EventStreamOptions<[tenantId: string]>,
+): (type: EventClass) => void {
+  return (type) => {
+    const metadata = GetMetadata(type, EventMetadata);
+    const schema = schemaOf(type, name, metadata);
+    metadata.definition = definitionOf(schema, options);
+    internal.streams.register(name, metadata.definition);
+  };
+}
+
+export function streamDefinitionOf(type: EventClass): EventStreamDefinition {
+  const { definition } = GetMetadata(type, EventMetadata);
+  if (!definition) {
+    throw new TypeError(
+      `${type.name} is not an event stream: decorate it with @RegisterEventStream`,
+    );
+  }
+  return definition;
+}
