@@ -15,6 +15,13 @@ export interface EventFieldSchema {
   type: EventFieldType;
   /** Whether reads may filter and sort on the field. */
   filterable: boolean;
+  /**
+   * `false` on a field declared `@Filterable({ index: false })`: the provider
+   * builds no index for it. Absent on every other field. No read gives another
+   * result because of it, and a later declaration may add or remove it while
+   * the events stay.
+   */
+  index?: false;
 }
 
 /** What a provider stores of a stream's declaration: plain data, safe to serialize. */
@@ -72,7 +79,7 @@ export interface EventStreamOptions<Args extends unknown[]> {
    * Groups of fields that reads often filter on together, such as
    * `[["table", "recordId"]]`. Each group names two or more different fields,
    * in the order of the index. Each field is `@Filterable` or the time field,
-   * and is not `json`.
+   * is not `@Filterable({ index: false })` and is not `json`.
    *
    * A hint about speed: a provider may ignore it, and no read gives another
    * result because of it. A later declaration may add, change or remove

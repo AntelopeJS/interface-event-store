@@ -4,6 +4,7 @@ import { MakePropertyDecorator } from "@antelopejs/interface-core/decorators";
 import { isString } from "./kinds";
 import { internal } from "./provider";
 import type {
+  EventFieldSchema,
   EventFieldType,
   EventStreamDefinition,
   EventStreamOptions,
@@ -44,13 +45,16 @@ class EventMetadata {
     "@antelopejs/interface-event-store/EventMetadata",
   );
   readonly fields = new Map<string, EventFieldType>();
-  readonly filterable = new Set<string>();
+  /** Each filterable field, and whether the provider may index it. */
+  readonly filterable = new Map<string, boolean>();
   timeField?: string;
   definition?: EventStreamDefinition;
 
   inherit(parent: EventMetadata): void {
     for (const [name, type] of parent.fields) this.fields.set(name, type);
-    for (const name of parent.filterable) this.filterable.add(name);
+    for (const [name, indexed] of parent.filterable) {
+      this.filterable.set(name, indexed);
+    }
     this.timeField = parent.timeField;
   }
 }
@@ -90,17 +94,27 @@ export const TimeField = MakePropertyDecorator((target, key) => {
     );
   }
   metadata.timeField = declareField(target.constructor, metadata, key, "date");
-  metadata.filterable.add(metadata.timeField);
+  if (!metadata.filterable.has(metadata.timeField)) {
+    metadata.filterable.set(metadata.timeField, true);
+  }
 });
 
 /**
  * Lets reads filter and sort on a declared field, which a provider may index.
  * On a `json` field, filters reach nested values by path, such as `actor.name`.
  * `_id` and the time field need no `@Filterable`.
+ *
+ * `@Filterable({ index: false })` allows the same filters and sorts, and tells
+ * the provider to build no index for the field. Use it for free text of any
+ * length, which an index may refuse to hold. Such a field cannot be in a group
+ * of `indexes`. Adding or removing the mark later keeps the stored events.
  */
-export const Filterable = MakePropertyDecorator((target, key) => {
-  GetMetadata(target.constructor, EventMetadata).filterable.add(String(key));
-});
+export const Filterable = MakePropertyDecorator(
+  (target, key, options?: { index: false }) => {
+    const { filterable } = GetMetadata(target.constructor, EventMetadata);
+    filterable.set(String(key), options?.index ?? true);
+  },
+);
 
 const STREAM_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
 
@@ -118,7 +132,7 @@ function schemaOf(
   if (timeField === undefined) {
     throw new TypeError(`${type.name} needs a @TimeField()`);
   }
-  for (const field of metadata.filterable) {
+  for (const field of metadata.filterable.keys()) {
     if (!metadata.fields.has(field)) {
       throw new TypeError(
         `${type.name}.${field} is @Filterable but declares no @EventField`,
@@ -126,10 +140,15 @@ function schemaOf(
     }
   }
   const fields = Object.fromEntries(
-    [...metadata.fields].map(([field, fieldType]) => [
-      field,
-      { type: fieldType, filterable: metadata.filterable.has(field) },
-    ]),
+    [...metadata.fields].map(([field, fieldType]) => {
+      const indexed = metadata.filterable.get(field);
+      const declared: EventFieldSchema = {
+        type: fieldType,
+        filterable: indexed !== undefined,
+      };
+      if (indexed === false) declared.index = false;
+      return [field, declared];
+    }),
   );
   return { name, scope: type.eventScope, timeField, fields };
 }
@@ -156,6 +175,11 @@ function checkIndexes(
       if (!field.filterable) {
         throw new TypeError(
           `${type.name}.${name} is in an index but is not @Filterable`,
+        );
+      }
+      if (field.index === false) {
+        throw new TypeError(
+          `${type.name}.${name} is in an index but is @Filterable({ index: false })`,
         );
       }
       if (field.type === "json") {
