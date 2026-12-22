@@ -63,7 +63,6 @@ async function seededStream(name: string, tenantId: string): Promise<void> {
 const pagesOf = (name: string, tenantId: string) =>
   GetEventRollup(declarePages(name), tenantId).read();
 
-/** Seeds the stream, then lets the retention purge the oldest event. */
 async function expiredStream(name: string, tenantId: string): Promise<void> {
   await seededStream(name, tenantId);
   await assertBecomes(() => pagesOf(name, tenantId), ROWS);

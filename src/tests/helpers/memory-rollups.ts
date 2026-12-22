@@ -16,7 +16,6 @@ import { compare, figureValuesOf, meets, sumOf } from "./memory-values";
 type Figure = KeptRollupRow["figures"][string];
 type RowIdentity = Pick<KeptRollupRow, "start" | "groups">;
 
-/** The text that two rows of a rollup share when they have the same bucket and groups. */
 export function RowKey({ start, groups }: RowIdentity): string {
   const names = Object.keys(groups).sort();
   return JSON.stringify([start, ...names.map((name) => groups[name])]);
@@ -63,7 +62,6 @@ function counted(
   return figure.op === "avg" ? { sum, count: values.length } : sum;
 }
 
-/** The rows a rollup counts from events, one per bucket and value of the groups. */
 export function CountRows(
   events: readonly StoredEvent[],
   { everyMs, groups, figures }: EventRollupSchema,
@@ -128,7 +126,6 @@ function mergedFigures(
   );
 }
 
-/** The rows with those of the same bucket and groups merged into one. */
 export function MergeRows(
   rows: readonly KeptRollupRow[],
   rollup: EventRollupSchema,
@@ -145,7 +142,6 @@ function readableOf(figure: Figure): EventScalar | null {
   return figure.count > 0 ? figure.sum / figure.count : null;
 }
 
-/** The rows as `readRollup` returns them: merged, ordered and bounded. */
 export function ReadRows(
   rows: readonly KeptRollupRow[],
   rollup: EventRollupSchema,

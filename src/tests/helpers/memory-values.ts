@@ -60,7 +60,6 @@ export function meets(
   return condition.op.startsWith(order < 0 ? "lt" : "gt");
 }
 
-/** What a figure over `path` reads of the events, the smallest first. */
 export function figureValuesOf(
   events: readonly StoredEvent[],
   path: string,

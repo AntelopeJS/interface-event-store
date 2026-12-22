@@ -13,17 +13,20 @@ export interface EventRollupRewrite {
   set: Record<string, EventScalar | null>;
 }
 
-/** The condition on the groups that is met only when `condition` was, by every event. */
-function provenBy(
+function groupsProving(
   names: ReadonlyMap<string, string>,
   condition: EventCondition,
 ): EventCondition | undefined {
   if ("any" in condition) {
-    const any = condition.any.flatMap((each) => provenBy(names, each) ?? []);
+    const any = condition.any.flatMap(
+      (each) => groupsProving(names, each) ?? [],
+    );
     return any.length > 0 ? { any } : undefined;
   }
   if ("all" in condition) {
-    const all = condition.all.flatMap((each) => provenBy(names, each) ?? []);
+    const all = condition.all.flatMap(
+      (each) => groupsProving(names, each) ?? [],
+    );
     return all.length === condition.all.length ? { all } : undefined;
   }
   const field = names.get(condition.field);
@@ -49,7 +52,7 @@ export function KeptRowsPurged(
     const names = new Map(
       Object.entries(groups).map(([name, path]) => [path, name]),
     );
-    const proven = provenBy(names, { all: filter });
+    const proven = groupsProving(names, { all: filter });
     if (!proven || !("all" in proven)) return [];
     return {
       ...partition,

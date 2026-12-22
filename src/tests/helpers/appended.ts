@@ -31,7 +31,6 @@ export async function appended<E extends { _id: string }>(
   return ids;
 }
 
-/** Reads a rollup until it answers as expected, a few seconds after a call. */
 export async function assertBecomes<Answer>(
   read: () => Promise<Answer>,
   expected: Answer,

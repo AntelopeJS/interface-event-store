@@ -2,7 +2,7 @@
   "rules": {},
   "tsExpectError": 0,
   "tsIgnore": 0,
-  "safety": 3,
+  "safety": 2,
   "config": {},
   "agentFiles": true
 }

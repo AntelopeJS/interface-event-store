@@ -15,7 +15,6 @@ const BOB = { id: "bob" };
 const ERASED = { id: "erased" };
 const ofAda = { field: "caller.id", op: "eq", value: "ada" } as const;
 
-/** The calls each caller made of each route, the buckets whose events are gone apart. */
 async function callers(tenantId: string): Promise<string[]> {
   const rows = await callerDaysOf(tenantId).read();
   return rows.map(({ start, caller, route, calls }) => {

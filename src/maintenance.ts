@@ -1,5 +1,5 @@
 import { type EventPartition, internal } from "./provider";
-import { expiryOf } from "./retention";
+import { bucketExpiryOf } from "./retention";
 import { runAll } from "./run-all";
 import type { EventStreamDefinition } from "./schema";
 import { partitionOf } from "./validation";
@@ -12,12 +12,12 @@ function expiriesIn(
   return [
     async () => {
       const kept = Object.values(rollups);
-      const to = await expiryOf(stream, retention, partition, kept);
+      const to = await bucketExpiryOf(stream, retention, partition, kept);
       if (to) await internal.expireEvents(partition, to);
     },
     ...Object.entries(rollups).map(([rollup, kept]) => async () => {
       const what = `${stream}, rollup ${rollup}`;
-      const to = await expiryOf(what, kept.retention, partition, [kept]);
+      const to = await bucketExpiryOf(what, kept.retention, partition, [kept]);
       if (!to) return;
       await internal.purgeKeptRows({ ...partition, rollup, to, filter: [] });
     }),

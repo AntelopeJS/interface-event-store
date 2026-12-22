@@ -336,7 +336,7 @@ function groupRequestOf(
   return { as, everyMs, origin };
 }
 
-export function measureOf(
+function measureOf(
   measure: Exclude<EventMeasure<string>, "count">,
 ): Extract<EventMeasureRequest, { path: string }> {
   if ("sum" in measure) return { as: "", op: "sum", path: measure.sum };

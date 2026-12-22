@@ -14,11 +14,9 @@ const MS_PER_HOUR = 3_600_000;
 const MS_PER_DAY = 24 * MS_PER_HOUR;
 const TODAY = Math.floor(Date.now() / MS_PER_DAY) * MS_PER_DAY;
 
-/** An instant `hours` after the midnight, in UTC, of `days` days ago. */
 export const daysAgo = (days: number, hours = 0) =>
   new Date(TODAY - days * MS_PER_DAY + hours * MS_PER_HOUR);
 
-/** How long each workspace keeps its events, and the rows of its rollups. */
 export const eventsKept = new Map<string, EventRetention>();
 export const figuresKept = new Map<string, EventRetention>();
 
@@ -78,7 +76,6 @@ export const routeDaysOf = (tenantId: string) =>
 export const callerDaysOf = (tenantId: string) =>
   GetEventRollup(CallerDays, tenantId);
 
-/** The calls each route had each day, as `<days ago> <route>: <calls>`. */
 export async function callsByDay(tenantId: string): Promise<string[]> {
   const rows = await routeDaysOf(tenantId).read();
   return rows.map(({ start, route, calls }) => {

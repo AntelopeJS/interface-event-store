@@ -1,7 +1,7 @@
 import { addRollup, type EventClass, streamDefinitionOf } from "./decorators";
 import { type EventPartition, internal } from "./provider";
 import type { EventFigure, EventPath } from "./query";
-import { expiryOf } from "./retention";
+import { bucketExpiryOf } from "./retention";
 import type {
   EventRollupGroup,
   EventRollupOptions,
@@ -122,7 +122,7 @@ class EventRollup<E extends { _id: string }, Groups, Figures> {
       filter,
     });
     const request = rollupRequestOf(definition, rollup, query);
-    const expiry = await expiryOf(
+    const expiry = await bucketExpiryOf(
       `Event stream ${definition.name}, rollup ${name}`,
       rollup.retention,
       partition,

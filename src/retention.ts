@@ -18,11 +18,7 @@ export function bucketStartOf(time: Date, everyMs: number): Date {
   return new Date(Math.floor(time.getTime() / everyMs) * everyMs);
 }
 
-/**
- * The instant before which `policy` keeps nothing now, moved back to the start
- * of a bucket of every one of `rollups`, so a bucket goes whole or stays whole.
- */
-export async function expiryOf(
+export async function bucketExpiryOf(
   what: string,
   policy: EventRetentionPolicy<string[]>,
   { tenantId }: EventPartition,
@@ -38,6 +34,6 @@ export async function expiryOf(
       `${what}: a retention is a positive number of days, or "forever"`,
     );
   }
-  const longest = Math.max(1, ...rollups.map(({ everyMs }) => everyMs));
-  return bucketStartOf(expiry, longest);
+  const longestBucketMs = Math.max(1, ...rollups.map(({ everyMs }) => everyMs));
+  return bucketStartOf(expiry, longestBucketMs);
 }

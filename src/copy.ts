@@ -70,11 +70,6 @@ async function copyPartition(
   return { ...partition, events };
 }
 
-/**
- * Copies one rollup, whole buckets at a time: a page may stop inside its last
- * bucket, so the next one starts there again. A bucket larger than a page is
- * read again in a larger one.
- */
 async function copyKeptRows(
   from: EventStoreBinding,
   to: EventStoreBinding,
@@ -89,15 +84,17 @@ async function copyKeptRows(
       { ...partition, rollup, from: start, filter: [] },
       limit,
     );
-    const cut = page.length === limit ? page.at(-1)?.start : undefined;
-    const whole = cut ? page.filter((row) => row.start < cut) : page;
-    if (whole.length > 0) {
-      await to.internal.writeKeptRows(partition, rollup, whole);
+    const cutBucket = page.length === limit ? page.at(-1)?.start : undefined;
+    const wholeBuckets = cutBucket
+      ? page.filter((row) => row.start < cutBucket)
+      : page;
+    if (wholeBuckets.length > 0) {
+      await to.internal.writeKeptRows(partition, rollup, wholeBuckets);
     } else {
       limit *= 2;
     }
-    copied += whole.length;
-    start = cut;
+    copied += wholeBuckets.length;
+    start = cutBucket;
   } while (start);
   return copied;
 }

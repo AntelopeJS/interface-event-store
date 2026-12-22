@@ -255,7 +255,6 @@ export function streamDefinitionOf(type: EventClass): EventStreamDefinition {
   return definition;
 }
 
-/** Adds a rollup to a declared stream, and declares the stream again with it. */
 export function addRollup(
   type: EventClass,
   name: string,

@@ -35,10 +35,6 @@ function rollupNamed(
   throw new Error(`${stream} has no rollup ${name}`);
 }
 
-/**
- * The rollups of one stream. It stores only the kept rows, and counts the
- * others from the events it is given, each time it is asked.
- */
 export class RollupTable {
   private kept: KeptRow[] = [];
 
@@ -63,7 +59,6 @@ export class RollupTable {
     );
   }
 
-  /** Keeps what the rollups count from `events`, which are about to go. */
   keep(
     schema: EventStreamSchema,
     { stream, tenantId }: EventPartition,
@@ -142,7 +137,6 @@ export class RollupTable {
     );
   }
 
-  /** The rows of the events, but for those a kept row takes the place of. */
   private counted(
     schema: EventStreamSchema,
     { stream, tenantId, rollup }: EventRollupSelection,
