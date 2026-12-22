@@ -24,6 +24,7 @@ import type { EventValue, StoredEvent } from "./value";
 import {
   isBoolean,
   isFiniteNumber,
+  isNonEmptyString,
   isScalar,
   isString,
   isValidDate,
@@ -40,7 +41,6 @@ const INTERVALS = new Map<EventInterval, number>([
 ]);
 const EPOCH = new Date(0);
 
-/** What a condition on a `json` path compares: JSON has no dates. */
 const isJsonOperand = (value: EventValue) =>
   isString(value) || isFiniteNumber(value) || isBoolean(value);
 
@@ -55,16 +55,21 @@ function refuse(definition: EventStreamDefinition, problem: string): never {
   throw new TypeError(`Event stream ${definition.name}: ${problem}`);
 }
 
+function fieldNamed(
+  definition: EventStreamDefinition,
+  name: string,
+): EventFieldSchema {
+  if (Object.hasOwn(definition.fields, name)) return definition.fields[name];
+  return refuse(definition, `${name} is not a declared field`);
+}
+
 function fieldAt(
   definition: EventStreamDefinition,
   path: string,
 ): EventFieldSchema {
   if (path === EVENT_ID) return ID_FIELD;
   const [root, ...nested] = path.split(".");
-  if (!Object.hasOwn(definition.fields, root)) {
-    refuse(definition, `${path} is not a declared field`);
-  }
-  const field = definition.fields[root];
+  const field = fieldNamed(definition, root);
   if (nested.length > 0 && field.type !== "json") {
     refuse(definition, `${path} is not a path into a json field`);
   }
@@ -130,7 +135,6 @@ function acceptsOperand(
   }
 }
 
-/** The partition a module names, refused when it names a workspace wrongly. */
 export function partitionOf(
   definition: EventStreamDefinition,
   tenantId: string | undefined,
@@ -141,13 +145,12 @@ export function partitionOf(
     }
     return { stream: definition.name };
   }
-  if (!isString(tenantId) || tenantId === "") {
+  if (!isNonEmptyString(tenantId)) {
     refuse(definition, "needs the id of a workspace");
   }
   return { stream: definition.name, tenantId };
 }
 
-/** The selection a match describes, once its dates and conditions are checked. */
 export function selectionOf<E>(
   definition: EventStreamDefinition,
   partition: EventPartition,
@@ -162,41 +165,54 @@ export function selectionOf<E>(
   return { ...partition, from, to, filter };
 }
 
-/** As {@link selectionOf}, refused when nothing narrows it down. */
+function narrows(condition: EventCondition): boolean {
+  if ("any" in condition) return condition.any.every(narrows);
+  if ("all" in condition) return condition.all.some(narrows);
+  return true;
+}
+
 export function narrowSelectionOf<E>(
   definition: EventStreamDefinition,
   partition: EventPartition,
   match: EventMatch<E>,
 ): EventSelection {
   const selection = selectionOf(definition, partition, match);
-  if (!selection.from && !selection.to && selection.filter.length === 0) {
+  if (!selection.from && !selection.to && !selection.filter.some(narrows)) {
     refuse(definition, "a purge or a rewrite needs from, to or filter");
   }
   return selection;
 }
 
-/** The value to store in each field `entries` sets, `null` for one it empties. */
+function storedValueOf(
+  type: EventFieldType,
+  value: NonNullable<unknown> | null,
+): EventValue | undefined {
+  if (value === null) return null;
+  if (type === "json") return jsonCopyOf(value);
+  return isScalar(value) && OPERANDS[type](value) ? value : undefined;
+}
+
 function* fieldValuesOf(
   definition: EventStreamDefinition,
   entries: readonly [string, unknown][],
 ): Generator<[string, EventValue]> {
   for (const [name, value] of entries) {
     if (name === EVENT_ID || value === undefined) continue;
-    const { type } = fieldAt(definition, name);
-    if (value === null) yield [name, null];
-    else if (type === "json") yield [name, jsonCopyOf(value)];
-    else if (isScalar(value) && OPERANDS[type](value)) yield [name, value];
-    else refuse(definition, `${name} must hold a ${type}`);
+    const { type } = fieldNamed(definition, name);
+    const stored = storedValueOf(type, value);
+    if (stored === undefined) {
+      refuse(definition, `${name} must hold a ${type}`);
+    }
+    yield [name, stored];
   }
 }
 
-/** The event to store: every field checked, the empty ones left out. */
 export function storedEventOf<E extends { _id: string }>(
   definition: EventStreamDefinition,
   id: string,
   event: NewEvent<E>,
 ): StoredEvent {
-  if (!isString(id) || id === "") {
+  if (!isNonEmptyString(id)) {
     refuse(definition, "_id must be a non-empty string");
   }
   const stored: StoredEvent = { _id: id };
@@ -212,7 +228,6 @@ export function storedEventOf<E extends { _id: string }>(
   return stored;
 }
 
-/** The new values of a rewrite, once checked. */
 export function rewriteOf<E>(
   definition: EventStreamDefinition,
   set: EventRewrite<E>["set"],
@@ -242,7 +257,6 @@ function checkCount(
   }
 }
 
-/** The limit of a count, once checked. */
 export function countLimitOf(
   definition: EventStreamDefinition,
   limit: number | undefined,
@@ -251,7 +265,6 @@ export function countLimitOf(
   return limit;
 }
 
-/** The page a query describes, once checked. */
 export function pageRequestOf(
   definition: EventStreamDefinition,
   page: Omit<EventPageRequest, "sort" | "offset"> & {
@@ -272,8 +285,8 @@ export function pageRequestOf(
   if (after && (field !== definition.timeField || offset > 0)) {
     refuse(definition, "after works in time order, without offset");
   }
-  if (after && !isValidDate(after.time)) {
-    refuse(definition, "after needs a valid time");
+  if (after && !(isValidDate(after.time) && isNonEmptyString(after.id))) {
+    refuse(definition, "after needs a valid time and id");
   }
   for (const path of fields ?? []) fieldAt(definition, path);
   return { sort: { field, direction }, after, offset, limit, fields };
@@ -323,7 +336,6 @@ function measureRequestOf(
   return request;
 }
 
-/** The aggregation a query describes, once checked. */
 export function aggregateRequestOf(
   definition: EventStreamDefinition,
   groupBy: Readonly<Record<string, EventGroup<string>>>,

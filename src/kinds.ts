@@ -4,6 +4,10 @@ export function isString(value: unknown): value is string {
   return typeof value === "string";
 }
 
+export function isNonEmptyString(value: unknown): value is string {
+  return isString(value) && value !== "";
+}
+
 export function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
@@ -25,8 +29,9 @@ export function isScalar(value: unknown): value is EventScalar {
   );
 }
 
-/** The value of a `json` field, as JSON writes it: nothing shared with the caller. */
-export function jsonCopyOf(value: NonNullable<unknown>): JsonValue {
+export function jsonCopyOf(value: NonNullable<unknown>): JsonValue | undefined {
+  const text: string | undefined = JSON.stringify(value);
+  if (text === undefined) return undefined;
   // SAFETY: JSON.parse returns the value of a JSON text, which JsonValue describes; TypeScript types it any.
-  return JSON.parse(JSON.stringify(value)) as JsonValue;
+  return JSON.parse(text) as JsonValue;
 }

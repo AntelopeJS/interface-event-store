@@ -20,6 +20,8 @@ describe("refusals, before a call reaches the provider", () => {
       [{ ...VISIT, duration: Number.NaN }, /duration must hold a number/],
       [{ ...VISIT, at: NOT_A_DATE }, /at must hold a date/],
       [{ ...VISIT, _id: "" }, /_id must be a non-empty string/],
+      [{ ...VISIT, details: () => "Ada" }, /details must hold a json/],
+      [{ ...VISIT, "actor.name": "Ada" }, /actor.name is not a declared field/],
     ] as const;
 
     for (const [event, problem] of refused) {
@@ -57,6 +59,8 @@ describe("refusals, before a call reaches the provider", () => {
       [{ limit: 1, sort: { field: "details" } }, /not @Filterable/],
       [{ limit: 1, after, offset: 1 }, /without offset/],
       [{ limit: 1, after, sort: { field: "page" } }, /in time order/],
+      [{ limit: 1, after: { ...after, time: NOT_A_DATE } }, /after needs/],
+      [{ limit: 1, after: { ...after, id: "" } }, /after needs/],
       [{ limit: 1, fields: ["page.name"] }, /not a path into a json/],
     ] as const;
 
@@ -89,11 +93,20 @@ describe("refusals, before a call reaches the provider", () => {
       visits.rewrite({ set: { page: "/erased" } }),
       /needs from, to or filter/,
     );
+    await assert.rejects(
+      visits.purge({ filter: [{ all: [] }, { any: [{ all: [] }] }] }),
+      /needs from, to or filter/,
+    );
   });
 
-  it("refuses to rewrite the time of an event, or nothing", async () => {
+  it("refuses to rewrite the time of an event, a json path, or nothing", async () => {
     const to = at("02:00:00");
+    const nested = { page: "/erased", "actor.name": null };
 
+    await assert.rejects(
+      visits.rewrite({ to, set: nested }),
+      /actor.name is not a declared field/,
+    );
     await assert.rejects(
       visits.rewrite({ to, set: { at: to } }),
       /at cannot be rewritten/,
