@@ -156,13 +156,12 @@ export function rollupRequestOf(
 
 type RestoredValue = EventScalar | EventAverage | null | undefined;
 
+function isCount(value: NonNullable<RestoredValue>): value is number {
+  return isFiniteNumber(value) && Number.isInteger(value) && value >= 0;
+}
+
 function isAverage(value: NonNullable<RestoredValue>): value is EventAverage {
-  return (
-    !isScalar(value) &&
-    isFiniteNumber(value.sum) &&
-    Number.isInteger(value.count) &&
-    value.count >= 0
-  );
+  return !isScalar(value) && isFiniteNumber(value.sum) && isCount(value.count);
 }
 
 function isFigure(
@@ -170,6 +169,7 @@ function isFigure(
   figure: EventFigureSchema,
   value: NonNullable<RestoredValue>,
 ): value is number | Date | EventAverage {
+  if (figure.op === "count") return isCount(value);
   if (figure.op === "avg") return isAverage(value);
   if (figure.op === "min" || figure.op === "max") {
     return fieldAt(definition, figure.path).type === "date"

@@ -128,6 +128,8 @@ describe("restored rows of a rollup", () => {
       [{ averageMs: { sum: 1 } }, /averageMs is not a value of the figure/],
       [{ lastEnded: 3 }, /lastEnded is not a value of the figure/],
       [{ calls: "10" }, /calls is not a value of the figure/],
+      [{ calls: 1.5 }, /calls is not a value of the figure/],
+      [{ failures: -1 }, /failures is not a value of the figure/],
       [{ hits: 10 }, /the rollup has no hits/],
     ];
 
