@@ -19,8 +19,9 @@ Audit trails, request logs and tracking events grow without bound. This interfac
 - `@RegisterEventStream` declares a stream: typed fields, a time field, a retention.
 - `append` stores a batch. Each event gets a stable `_id`.
 - `read` filters, sorts and pages. `aggregate` counts, sums and averages by field, hour or day.
+- `RegisterEventRollup` declares figures per hour or day that [outlive the events](./docs/1.events.md#keep-figures-longer-than-the-events).
 - `purge`, `rewrite` and `PurgeWorkspace` delete events and erase people from them.
-- `CopyEventStreams` moves the events of a project from one provider to another.
+- `CopyEventStreams` moves the events and the figures of a project from one provider to another.
 
 It has no joins, no change feeds and no general updates. Keep business data in [`interface-database`](https://github.com/AntelopeJS/interface-database).
 
