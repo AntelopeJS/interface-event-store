@@ -51,20 +51,34 @@ describe("append", () => {
       page: "Été 🚀 'quoted' \\ \n",
       duration: -12.75,
       leftAt: at("23:59:59.999"),
+      bounced: false,
       actor: { kind: "user", name: "", age: 0, trusted: false },
       details: { list: [1, "two", false, null, { deep: { er: [] } }] },
     };
 
     const [fullId, lone, bareId] = await appended(visits, [
       full,
-      { at: at("07:00:00"), page: "", duration: 0, details: false },
+      {
+        at: at("07:00:00"),
+        page: "",
+        duration: 0,
+        bounced: true,
+        details: false,
+      },
       { at: at("06:00:00"), page: "/bare", duration: undefined },
     ]);
 
     const { events } = await visits.read({ limit: 10 });
     assert.deepEqual(events, [
       { _id: fullId, ...full },
-      { _id: lone, at: at("07:00:00"), page: "", duration: 0, details: false },
+      {
+        _id: lone,
+        at: at("07:00:00"),
+        page: "",
+        duration: 0,
+        bounced: true,
+        details: false,
+      },
       { _id: bareId, at: at("06:00:00"), page: "/bare" },
     ]);
   });

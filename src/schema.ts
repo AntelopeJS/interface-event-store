@@ -1,8 +1,10 @@
 /**
- * The type of a declared field. `json` holds any JSON value, a lone boolean
- * included, stored as `JSON.stringify` writes it.
+ * The type of a declared field. A `boolean` field takes `eq`, `ne` and `in`,
+ * and can be grouped and sorted on, but takes no ordering operator, no
+ * `contains` and no `sum`, `avg`, `min` or `max`. `json` holds any JSON value,
+ * a lone boolean included, stored as `JSON.stringify` writes it.
  */
-export type EventFieldType = "string" | "number" | "date" | "json";
+export type EventFieldType = "string" | "number" | "date" | "boolean" | "json";
 
 /** Who the events of a stream belong to: one workspace each, or the whole project. */
 export type EventStreamScope = "workspace" | "project";

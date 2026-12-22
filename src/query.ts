@@ -14,7 +14,8 @@ export type EventPath<E> = "_id" | FieldName<E> | `${FieldName<E>}.${string}`;
  * A field is empty when nothing, or `null`, is stored in it. `eq` and `ne`
  * accept `null` for empty. `ne` and `notContains` match exactly the events
  * `eq` and `contains` do not, so they match an empty field. The other
- * operators never do.
+ * operators never do. On a `boolean` field, only `eq`, `ne` and `in` are
+ * accepted.
  *
  * On a path into a `json` field, a value of another type than the operand
  * matches nothing but `ne` and `notContains`. `contains` ignores case and
@@ -44,7 +45,8 @@ export interface EventMatch<E> {
 }
 
 /**
- * `asc` puts the oldest or smallest first, and an empty field before any value.
+ * `asc` puts the oldest or smallest first, `false` before `true`, and an empty
+ * field before any value.
  * How strings rank beyond digits and lowercase letters is up to the provider.
  */
 export type EventDirection = "asc" | "desc";
