@@ -19,6 +19,7 @@ Audit trails, request logs and tracking events grow without bound. This interfac
 - `@RegisterEventStream` declares a stream: typed fields, a time field, a retention.
 - `append` stores a batch. Each event gets a stable `_id`.
 - `read` filters, sorts and pages. `aggregate` counts, sums and averages by field, hour or day.
+- `readNewestOfEach` reads the newest events of each value of a field, such as the last runs of every row of a list.
 - `RegisterEventRollup` declares figures per hour or day that [outlive the events](./docs/1.events.md#keep-figures-longer-than-the-events).
 - `purge`, `rewrite` and `PurgeWorkspace` delete events and erase people from them.
 - `CopyEventStreams` moves the events and the figures of a project from one provider to another.

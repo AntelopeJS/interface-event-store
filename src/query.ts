@@ -101,6 +101,30 @@ export interface EventPage<Row> {
   next?: EventCursor;
 }
 
+/** Whose newest events to read, and how many of each. */
+export interface EventNewestQuery<
+  E,
+  Field extends FieldName<E>,
+  Path extends EventPath<E>,
+> extends EventMatch<E> {
+  /** The time field, `_id`, or a `@Filterable` field that is not `json`. */
+  field: Field;
+  /** The values of `field` to read, `null` for an empty field. */
+  values: readonly (NonNullable<E[Field]> | null)[];
+  /** Most events to return of each value, at least 1. */
+  limit: number;
+  /** As in {@link EventPageQuery}. `field` always comes too. */
+  fields?: readonly Path[];
+}
+
+/** The newest events that hold one value. */
+export interface EventNewest<Value, Row> {
+  /** The value, as the query gave it. */
+  value: Value;
+  /** Newest first, ties by `_id` in descending order. Empty when no event matches. */
+  events: Row[];
+}
+
 /** What {@link EventStream.export} reads, and in pages of what size. */
 export interface EventExportQuery<
   E,

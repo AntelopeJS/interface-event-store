@@ -4,6 +4,7 @@ import {
   type EventAggregateRow,
   type EventGroupRequest,
   type EventMeasureRequest,
+  type EventNewestRequest,
   type EventPageRequest,
   type EventPartition,
   type EventScalar,
@@ -12,6 +13,7 @@ import {
   type EventStreamDefinition,
   type EventStreamSchema,
   type EventValue,
+  type ReadNewestOfEach,
   type StoredEvent,
 } from "../../index";
 import { isJsonObject, isScalar, isValidDate, valueAt } from "../../kinds";
@@ -141,7 +143,30 @@ function eventsIn(
   });
 }
 
-export function CreateMemoryProvider(): EventStoreProvider {
+function newestOf(
+  table: Table,
+  selection: EventSelection,
+  { field, values, limit, fields }: EventNewestRequest,
+): StoredEvent[] {
+  const { timeField } = table.stored;
+  const newestFirst = orderOf(
+    { field: timeField, direction: "desc" },
+    timeField,
+  );
+  const events = eventsIn(table, selection).sort(newestFirst);
+  return values.flatMap((value) =>
+    events
+      .filter((event) => meets(event, { field, op: "eq", value }))
+      .slice(0, limit)
+      .map((event) => pickedFrom(event, timeField, fields)),
+  );
+}
+
+interface MemoryProvider extends EventStoreProvider {
+  readNewestOfEach: ReadNewestOfEach;
+}
+
+export function CreateMemoryProvider(): MemoryProvider {
   const tables = new Map<string, Table>();
 
   const tableOf = (stream: string): Table => {
@@ -199,6 +224,8 @@ export function CreateMemoryProvider(): EventStoreProvider {
         .slice(offset, offset + limit)
         .map((event) => pickedFrom(event, timeField, fields));
     },
+    readNewestOfEach: async (selection, request) =>
+      newestOf(tableOf(selection.stream), selection, request),
     async count(selection, limit = Number.POSITIVE_INFINITY) {
       return Math.min(selected(selection).length, limit);
     },
