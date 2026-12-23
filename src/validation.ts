@@ -1,3 +1,4 @@
+import type { EventNewestRequest } from "./newest-of-each";
 import type {
   EventAggregateRequest,
   EventGroupRequest,
@@ -21,7 +22,7 @@ import type {
   EventFieldType,
   EventStreamDefinition,
 } from "./schema";
-import type { EventValue, StoredEvent } from "./value";
+import type { EventScalar, EventValue, StoredEvent } from "./value";
 import {
   isBoolean,
   isFiniteNumber,
@@ -292,6 +293,18 @@ export function checkDirection(
   }
 }
 
+function columnTypeAt(
+  definition: EventStreamDefinition,
+  field: string,
+  refused: string,
+): EventFieldType {
+  const type = filterableAt(definition, field);
+  if (field.includes(".") || type === "json") {
+    refuse(definition, `${field} is json, it cannot ${refused}`);
+  }
+  return type;
+}
+
 export function pageRequestOf(
   definition: EventStreamDefinition,
   page: Omit<EventPageRequest, "sort" | "offset"> & {
@@ -304,9 +317,7 @@ export function pageRequestOf(
   checkCount(definition, "limit", limit, 1);
   checkCount(definition, "offset", offset, 0);
   checkDirection(definition, direction);
-  if (field.includes(".") || filterableAt(definition, field) === "json") {
-    refuse(definition, `${field} is json, it cannot sort`);
-  }
+  columnTypeAt(definition, field, "sort");
   if (after && (field !== definition.timeField || offset > 0)) {
     refuse(definition, "after works in time order, without offset");
   }
@@ -315,6 +326,29 @@ export function pageRequestOf(
   }
   for (const path of fields ?? []) fieldAt(definition, path);
   return { sort: { field, direction }, after, offset, limit, fields };
+}
+
+export function newestRequestOf(
+  definition: EventStreamDefinition,
+  query: Omit<EventNewestRequest, "values"> & { values: readonly unknown[] },
+): EventNewestRequest {
+  const { field, values, limit, fields } = query;
+  checkCount(definition, "limit", limit, 1);
+  const type = columnTypeAt(definition, field, "split a read");
+  const accepted = new Map<string, EventScalar | null>();
+  for (const value of values) {
+    if (value !== null && !(isScalar(value) && OPERANDS[type](value))) {
+      refuse(definition, `each value of ${field} must be a ${type} or null`);
+    }
+    accepted.set(JSON.stringify(value), value);
+  }
+  for (const path of fields ?? []) fieldAt(definition, path);
+  return {
+    field,
+    values: [...accepted.values()],
+    limit,
+    fields: fields && [...new Set([...fields, field])],
+  };
 }
 
 function groupRequestOf(

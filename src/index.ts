@@ -18,6 +18,11 @@ export {
   KeptRowsRewritten,
 } from "./kept-rows";
 export { ApplyEventRetention, PurgeWorkspace } from "./maintenance";
+export {
+  type EventNewestRequest,
+  OfferNewestOfEach,
+  type ReadNewestOfEach,
+} from "./newest-of-each";
 export * from "./provider";
 export type * from "./query";
 export {

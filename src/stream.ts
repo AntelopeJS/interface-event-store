@@ -5,6 +5,8 @@ import type {
   EventGroup,
   EventMatch,
   EventMeasure,
+  EventNewest,
+  EventNewestQuery,
   EventPage,
   EventPageQuery,
   EventPath,
@@ -16,12 +18,16 @@ import type { EventStreamDefinition } from "./schema";
 import { type EventClass, streamDefinitionOf } from "./decorators";
 import { cursorAfter } from "./cursor";
 import { nextMonotonicEventId } from "./event-id";
+import { valueAt } from "./kinds";
+import { newestOfEach } from "./newest-of-each";
 import { type EventPartition, internal } from "./provider";
 import { typedRows } from "./typed-rows";
+import type { StoredEvent } from "./value";
 import {
   aggregateRequestOf,
   countLimitOf,
   narrowSelectionOf,
+  newestRequestOf,
   pageRequestOf,
   partitionOf,
   rewriteOf,
@@ -112,6 +118,35 @@ class EventStream<E extends { _id: string }> {
       });
       if (page.events.length > 0) yield page.events;
     } while (page.next);
+  }
+
+  /**
+   * Reads the newest matching events of each value of a field, such as the last
+   * runs of every procedure of a list. One row per value given, in that order.
+   */
+  async readNewestOfEach<
+    const Field extends Extract<keyof E, string>,
+    const Path extends EventPath<E> = never,
+  >(
+    query: EventNewestQuery<E, Field, Path>,
+  ): Promise<
+    EventNewest<NonNullable<E[Field]> | null, PickedEvent<E, Path>>[]
+  > {
+    const selection = selectionOf(this.definition, this.partition, query);
+    const request = newestRequestOf(this.definition, query);
+    if (request.values.length === 0) return [];
+    const { timeField } = this.definition;
+    const eventsOf = new Map<string, StoredEvent[]>();
+    for (const event of await newestOfEach(selection, request, timeField)) {
+      const key = JSON.stringify(valueAt(event, request.field) ?? null);
+      const events = eventsOf.get(key);
+      if (events) events.push(event);
+      else eventsOf.set(key, [event]);
+    }
+    return query.values.map((value) => ({
+      value,
+      events: typedRows(eventsOf.get(JSON.stringify(value)) ?? []),
+    }));
   }
 
   /**
