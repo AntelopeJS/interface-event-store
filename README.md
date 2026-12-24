@@ -28,12 +28,12 @@ It has no joins, no change feeds and no general updates. Keep business data in [
 
 ## Implementations
 
-No provider is published yet. Two are planned:
+Two packages provide this interface. Load one in your project:
 
-| Module                 | Notes                                                                    |
-| ---------------------- | ------------------------------------------------------------------------ |
-| `event-store-database` | The default. Keeps events in the project's main database.                |
-| `clickhouse`           | For large volumes. Loading it and giving it a priority moves the events. |
+| Package                                                                                  | Notes                                                                       |
+| ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| [`@antelopejs/event-store-database`](https://github.com/AntelopeJS/event-store-database) | The default event store. Keeps events in the project's main database.       |
+| [`@antelopejs/clickhouse`](https://github.com/AntelopeJS/clickhouse)                     | For large volumes. Keeps events in ClickHouse, away from the main database. |
 
 ## Requirements
 
