@@ -35,6 +35,13 @@ No provider is published yet. Two are planned:
 | `event-store-database` | The default. Keeps events in the project's main database.                |
 | `clickhouse`           | For large volumes. Loading it and giving it a priority moves the events. |
 
+## Requirements
+
+<!-- antelopejs-docs-node:start -->
+
+This package requires Node.js `>=24`.
+<!-- antelopejs-docs-node:end -->
+
 ## Install
 
 Add the interface to the module that writes or reads events:
