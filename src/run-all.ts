@@ -1,11 +1,16 @@
+export type Report = (failure: Error) => void;
+
 export async function runAll(
   problem: string,
-  tasks: readonly (() => Promise<void>)[],
+  tasks: readonly ((report: Report) => Promise<void>)[],
 ): Promise<void> {
   const failures: unknown[] = [];
+  const report: Report = (failure) => {
+    failures.push(failure);
+  };
   for (const task of tasks) {
     try {
-      await task();
+      await task(report);
     } catch (failure) {
       failures.push(failure);
     }

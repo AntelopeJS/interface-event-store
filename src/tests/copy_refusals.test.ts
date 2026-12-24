@@ -7,11 +7,6 @@ import { at, newWorkspace, Visit } from "./helpers/streams";
 
 type Binding = typeof tested;
 
-interface Refusal extends tested.EventPartition {
-  eventId: string;
-  cause?: unknown;
-}
-
 const PAGE_SIZE = 4;
 const STREAM = "conformance_visits";
 const PAGES = ["a", "b", "c", "d", "e", "f"];
@@ -52,31 +47,35 @@ describe("copy to a provider that refuses events", () => {
   it("copies every other event of every workspace, and names each refused one", async () => {
     const cause = new Error("the text is too long");
     const refused = tenants.flatMap((tenantId) =>
-      ["b", "c"].map((page) => idOf(tenantId, page)),
+      ["b", "c"].map((page) => ({
+        stream: STREAM,
+        tenantId,
+        eventId: idOf(tenantId, page),
+        cause,
+      })),
     );
-    const target = refusing(second, ({ _id }) => refused.includes(_id), cause);
+    const isRefused = ({ _id }: tested.StoredEvent) =>
+      refused.some(({ eventId }) => eventId === _id);
+    const target = refusing(second, isRefused, cause);
 
     await assert.rejects(
       tested.CopyEventStreams(tested, target, { pageSize: PAGE_SIZE }),
       ({ errors }: AggregateError) => {
         const reported = errors.map(
-          ({ stream, tenantId, eventId, cause: reason }: Refusal) => ({
+          ({
+            stream,
+            tenantId,
+            eventId,
+            cause: reason,
+          }: tested.RefusedEventError) => ({
             stream,
             tenantId,
             eventId,
             cause: reason,
           }),
         );
-        const expected = tenants.flatMap((tenantId) =>
-          ["b", "c"].map((page) => ({
-            stream: STREAM,
-            tenantId,
-            eventId: idOf(tenantId, page),
-            cause,
-          })),
-        );
-        assert.equal(reported.length, expected.length);
-        assert.deepEqual(new Set(reported), new Set(expected));
+        assert.equal(reported.length, refused.length);
+        assert.deepEqual(new Set(reported), new Set(refused));
         return true;
       },
     );
