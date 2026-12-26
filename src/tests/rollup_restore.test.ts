@@ -120,9 +120,10 @@ describe("restored rows of a rollup", () => {
 
   it("refuses a row that does not fit the rollup, and the others with it", async () => {
     const days = routeDaysOf(tenantId);
+    const currentDay = new Date(new Date().setUTCHours(0, 0, 0, 0));
     const refused: [Record<string, EventValue>, RegExp][] = [
       [{ start: daysAgo(300, 1) }, /the start of a bucket/],
-      [{ start: daysAgo(0) }, /once it has ended/],
+      [{ start: currentDay }, /once it has ended/],
       [{ route: 3 }, /the group route must be null or hold a string/],
       [{ averageMs: 12.5 }, /averageMs is not a value of the figure/],
       [{ averageMs: { sum: 1 } }, /averageMs is not a value of the figure/],
