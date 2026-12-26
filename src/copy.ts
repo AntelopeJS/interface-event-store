@@ -1,8 +1,9 @@
 import { cursorAfter } from "./cursor";
 import type { EventPartition, internal } from "./provider";
 import type { EventCursor } from "./query";
-import { runAll } from "./run-all";
+import { type Report, runAll } from "./run-all";
 import type { EventStreamDefinition } from "./schema";
+import type { StoredEvent } from "./value";
 
 const DEFAULT_COPY_PAGE = 1000;
 
@@ -35,6 +36,34 @@ export interface CopiedEvents extends EventPartition {
   keptRows?: number;
 }
 
+/** An event that the target of a copy refused. Its `cause` is what the target said. */
+export class RefusedEventError extends Error {
+  /** Name of the stream. */
+  readonly stream: string;
+  /** Workspace of the event, absent in a project-wide stream. */
+  readonly tenantId?: string;
+
+  /**
+   * @param partition Where the event is
+   * @param eventId The `_id` of the event
+   * @param cause What the target rejected the event with
+   */
+  constructor(
+    { stream, tenantId }: EventPartition,
+    readonly eventId: string,
+    cause: unknown,
+  ) {
+    const workspace = tenantId === undefined ? "" : ` of workspace ${tenantId}`;
+    super(
+      `Event stream ${stream}: the target refused event ${eventId}${workspace}`,
+      { cause },
+    );
+    this.name = "RefusedEventError";
+    this.stream = stream;
+    this.tenantId = tenantId;
+  }
+}
+
 async function partitionsOf(
   from: EventStoreBinding,
   { name: stream, scope }: EventStreamDefinition,
@@ -44,11 +73,51 @@ async function partitionsOf(
   return tenants.map((tenantId) => ({ stream, tenantId }));
 }
 
+async function answersReads(
+  { internal: { read } }: EventStoreBinding,
+  partition: EventPartition,
+  timeField: string,
+): Promise<boolean> {
+  const sort = { field: timeField, direction: "asc" } as const;
+  return read(
+    { ...partition, filter: [] },
+    { sort, offset: 0, limit: 1, fields: [] },
+  ).then(
+    () => true,
+    () => false,
+  );
+}
+
+async function appendAccepted(
+  to: EventStoreBinding,
+  partition: EventPartition,
+  events: readonly StoredEvent[],
+  { timeField, report }: { timeField: string; report: Report },
+): Promise<void> {
+  try {
+    await to.internal.append(partition, events);
+  } catch (cause) {
+    if (!(await answersReads(to, partition, timeField))) throw cause;
+    if (events.length === 1) {
+      report(new RefusedEventError(partition, events[0]._id, cause));
+      return;
+    }
+    const middle = Math.ceil(events.length / 2);
+    for (const half of [events.slice(0, middle), events.slice(middle)]) {
+      await appendAccepted(to, partition, half, { timeField, report });
+    }
+  }
+}
+
 async function copyPartition(
   from: EventStoreBinding,
   to: EventStoreBinding,
   partition: EventPartition,
-  { timeField, pageSize }: { timeField: string; pageSize: number },
+  {
+    timeField,
+    pageSize,
+    report,
+  }: { timeField: string; pageSize: number; report: Report },
 ): Promise<CopiedEvents> {
   let events = 0;
   let after: EventCursor | undefined;
@@ -62,7 +131,9 @@ async function copyPartition(
         limit: pageSize,
       },
     );
-    if (page.length > 0) await to.internal.append(partition, page);
+    if (page.length > 0) {
+      await appendAccepted(to, partition, page, { timeField, report });
+    }
     events += page.length;
     const last = page.length === pageSize ? page.at(-1) : undefined;
     after = last && cursorAfter(last, timeField);
@@ -138,12 +209,18 @@ async function whileDeclaredOn(
  * provider does not reach the other, and a purge made on the target only is
  * undone by the next copy: apply them to both as long as you copy.
  *
+ * An event the target refuses, such as one with a text too long for its index,
+ * holds back no other. When the target rejects a page, the copy sends the page
+ * again in smaller parts until it knows which events are refused. A target that
+ * answers no read either ends the copy of the stream.
+ *
  * @param from The package bound to the provider to read
  * @param to The package bound to the provider to fill
  * @param options Events, or rows of a rollup, per page, 1000 when left out
  * @returns What was copied, by stream and workspace
- * @throws {AggregateError} Once every stream was tried, when some failed: run
- * it again
+ * @throws {AggregateError} Once every stream was tried, when something was not
+ * copied. Its `errors` hold one {@link RefusedEventError} per refused event, and
+ * what ended the copy of a stream. Run it again once the causes are fixed
  */
 export async function CopyEventStreams(
   from: EventStoreBinding,
@@ -159,7 +236,7 @@ export async function CopyEventStreams(
   const streams = new Map([...onTarget, ...onSource]);
   await runAll(
     "Some event streams were not copied whole",
-    [...streams.values()].map((definition) => async () => {
+    [...streams.values()].map((definition) => async (report) => {
       const undeclaredOn = [
         ...(onSource.has(definition.name) ? [] : [from]),
         ...(onTarget.has(definition.name) ? [] : [to]),
@@ -167,7 +244,7 @@ export async function CopyEventStreams(
       await whileDeclaredOn(undeclaredOn, definition, async () => {
         const { timeField, rollups } = definition;
         for (const partition of await partitionsOf(from, definition)) {
-          const page = { timeField, pageSize };
+          const page = { timeField, pageSize, report };
           const events = await copyPartition(from, to, partition, page);
           copied.push(events);
           if (!rollups) continue;

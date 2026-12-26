@@ -2,6 +2,7 @@ export {
   type CopiedEvents,
   CopyEventStreams,
   type EventStoreBinding,
+  RefusedEventError,
 } from "./copy";
 export {
   type EventClass,
