@@ -132,6 +132,12 @@ function schemaOf(
   if (timeField === undefined) {
     throw new TypeError(`${type.name} needs a @TimeField()`);
   }
+  const timeType = metadata.fields.get(timeField);
+  if (timeType !== "date") {
+    throw new TypeError(
+      `${type.name}.${timeField} is the time field, it cannot be declared again as a ${timeType}`,
+    );
+  }
   for (const field of metadata.filterable.keys()) {
     if (!metadata.fields.has(field)) {
       throw new TypeError(
