@@ -53,7 +53,10 @@ export function valueAt(
     : undefined;
   for (const key of keys) {
     value =
-      isJsonObject(value) && Object.hasOwn(value, key) ? value[key] : undefined;
+      isJsonObject(value) &&
+      Object.prototype.propertyIsEnumerable.call(value, key)
+        ? value[key]
+        : undefined;
   }
   return value ?? undefined;
 }

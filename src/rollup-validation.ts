@@ -161,7 +161,12 @@ function isCount(value: NonNullable<RestoredValue>): value is number {
 }
 
 function isAverage(value: NonNullable<RestoredValue>): value is EventAverage {
-  return !isScalar(value) && isFiniteNumber(value.sum) && isCount(value.count);
+  return (
+    !isScalar(value) &&
+    isFiniteNumber(value.sum) &&
+    isCount(value.count) &&
+    (value.count > 0 || value.sum === 0)
+  );
 }
 
 function isFigure(

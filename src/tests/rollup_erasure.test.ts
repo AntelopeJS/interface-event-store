@@ -1,4 +1,12 @@
-import { ApplyEventRetention, type EventMatch } from "../index";
+import assert from "node:assert/strict";
+
+import {
+  ApplyEventRetention,
+  type EventMatch,
+  type EventStreamSchema,
+  KeptRowsPurged,
+  KeptRowsRewritten,
+} from "../index";
 import { appended, assertBecomes } from "./helpers/appended";
 import {
   type Call,
@@ -9,6 +17,7 @@ import {
   eventsKept,
 } from "./helpers/calls";
 import { newWorkspace } from "./helpers/streams";
+import { unchecked } from "./helpers/unchecked";
 
 const ADA = { id: "ada" };
 const BOB = { id: "bob" };
@@ -105,6 +114,21 @@ describe("rollups after a purge or a rewrite", () => {
     );
   });
 
+  it("keeps the row of events whose path held an object, which eq null does not match", async () => {
+    const caller = unchecked({ id: "" }, { id: { team: "a" } });
+    const withObject = { at: daysAgo(50), route: "/c", caller };
+    const isEmpty = { field: "caller.id", op: "eq", value: null } as const;
+    await appended(callsOf(tenantId), [withObject]);
+    assert.equal(await callsOf(tenantId).count({ filter: [isEmpty] }), 0);
+    const rows = ["gone null /c: 1", ...BEFORE];
+    await assertBecomes(() => callers(tenantId), rows);
+    await ApplyEventRetention();
+
+    await callsOf(tenantId).purge({ filter: [isEmpty] });
+
+    await assertBecomes(() => callers(tenantId), rows);
+  });
+
   const reaches: [string, EventMatch<Call>, string[]][] = [
     [
       "every condition on a group",
@@ -144,4 +168,45 @@ describe("rollups after a purge or a rewrite", () => {
       await assertBecomes(() => callers(tenantId), expected);
     });
   }
+});
+
+describe("kept rows that a purge or a rewrite names", () => {
+  const schema: EventStreamSchema = {
+    name: "posts",
+    scope: "project",
+    timeField: "at",
+    fields: {
+      at: { type: "date", filterable: true },
+      author: { type: "string", filterable: true },
+      tags: { type: "json", filterable: true },
+    },
+    rollups: {
+      days: {
+        everyMs: 86_400_000,
+        groups: { author: "author", size: "tags.length" },
+        figures: { posts: { op: "count" } },
+      },
+    },
+  };
+
+  it("names the rows of an empty column, whose events all matched", () => {
+    const [{ filter }] = KeptRowsPurged(schema, {
+      stream: "posts",
+      filter: [{ field: "author", op: "eq", value: null }],
+    });
+
+    assert.deepEqual(filter, [{ field: "author", op: "eq", value: null }]);
+  });
+
+  it("reads the keys of an object at a path, and not the length of a list", () => {
+    const sizeAfter = (tags: string[] | { length: number }) =>
+      KeptRowsRewritten(
+        schema,
+        { stream: "posts", to: daysAgo(0), filter: [] },
+        { tags },
+      ).map(({ set }) => set);
+
+    assert.deepEqual(sizeAfter(["a", "b"]), [{ size: null }]);
+    assert.deepEqual(sizeAfter({ length: 5 }), [{ size: 5 }]);
+  });
 });
