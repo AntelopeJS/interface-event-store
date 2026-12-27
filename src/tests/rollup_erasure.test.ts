@@ -5,6 +5,7 @@ import {
   type EventMatch,
   type EventStreamSchema,
   KeptRowsPurged,
+  KeptRowsRewritten,
 } from "../index";
 import { appended, assertBecomes } from "./helpers/appended";
 import {
@@ -195,5 +196,17 @@ describe("kept rows that a purge or a rewrite names", () => {
     });
 
     assert.deepEqual(filter, [{ field: "author", op: "eq", value: null }]);
+  });
+
+  it("reads the keys of an object at a path, and not the length of a list", () => {
+    const sizeAfter = (tags: string[] | { length: number }) =>
+      KeptRowsRewritten(
+        schema,
+        { stream: "posts", to: daysAgo(0), filter: [] },
+        { tags },
+      ).map(({ set }) => set);
+
+    assert.deepEqual(sizeAfter(["a", "b"]), [{ size: null }]);
+    assert.deepEqual(sizeAfter({ length: 5 }), [{ size: 5 }]);
   });
 });
