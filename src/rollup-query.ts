@@ -84,7 +84,7 @@ export type EventRollupReading<E, Groups, Figures, By extends PropertyKey> = {
 
 /** An average as it is stored, so that averages of several buckets merge right. */
 export interface EventAverage {
-  /** The sum of the values. */
+  /** The sum of the values, 0 when there is none. */
   sum: number;
   /** How many values there are. */
   count: number;

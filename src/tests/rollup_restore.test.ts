@@ -127,6 +127,10 @@ describe("restored rows of a rollup", () => {
       [{ route: 3 }, /the group route must be null or hold a string/],
       [{ averageMs: 12.5 }, /averageMs is not a value of the figure/],
       [{ averageMs: { sum: 1 } }, /averageMs is not a value of the figure/],
+      [
+        { averageMs: { sum: 1, count: 0 } },
+        /averageMs is not a value of the figure/,
+      ],
       [{ lastEnded: 3 }, /lastEnded is not a value of the figure/],
       [{ calls: "10" }, /calls is not a value of the figure/],
       [{ calls: 1.5 }, /calls is not a value of the figure/],
