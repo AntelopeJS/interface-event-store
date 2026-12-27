@@ -164,4 +164,23 @@ describe("declaration", () => {
     );
     assert.throws(() => GetEventStream(ProjectWide), /is not an event stream/);
   });
+
+  it("refuses a time field declared again as another type, in the class or a subclass", () => {
+    class Retyped extends ProjectEvent {
+      @EventField("string") @TimeField() declare at: Date;
+    }
+    class Timed extends ProjectEvent {
+      @TimeField() declare at: Date;
+    }
+    class Subclass extends Timed {
+      @EventField("number") declare at: Date;
+    }
+
+    for (const type of [Retyped, Subclass]) {
+      assert.throws(() => RegisterEventStream(newStreamName(), options)(type), {
+        name: "TypeError",
+        message: new RegExp(`${type.name}.at is the time field`),
+      });
+    }
+  });
 });
