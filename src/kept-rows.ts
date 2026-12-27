@@ -13,24 +13,32 @@ export interface EventRollupRewrite {
   set: Record<string, EventScalar | null>;
 }
 
+interface RollupGroup {
+  name: string;
+  isJson: boolean;
+}
+
 function groupsProving(
-  names: ReadonlyMap<string, string>,
+  groups: ReadonlyMap<string, RollupGroup>,
   condition: EventCondition,
 ): EventCondition | undefined {
   if ("any" in condition) {
     const any = condition.any.flatMap(
-      (each) => groupsProving(names, each) ?? [],
+      (each) => groupsProving(groups, each) ?? [],
     );
     return any.length > 0 ? { any } : undefined;
   }
   if ("all" in condition) {
     const all = condition.all.flatMap(
-      (each) => groupsProving(names, each) ?? [],
+      (each) => groupsProving(groups, each) ?? [],
     );
     return all.length === condition.all.length ? { all } : undefined;
   }
-  const field = names.get(condition.field);
-  return field === undefined ? undefined : { ...condition, field };
+  const group = groups.get(condition.field);
+  if (!group) return undefined;
+  const asksEmpty = condition.op === "eq" && condition.value === null;
+  if (asksEmpty && group.isJson) return undefined;
+  return { ...condition, field: group.name };
 }
 
 /**
@@ -38,21 +46,25 @@ function groupsProving(
  * inside `from` and `to`, and whose groups alone tell that every event they
  * counted met the filter. The events are gone, so nothing else can tell. A
  * filter on a field that no group reads therefore reaches no kept row, unless
- * another condition of an `any` does.
+ * another condition of an `any` does. Neither does `eq` `null` on a `json`
+ * field or a path into one: a group is `null` there for an object or a list too.
  *
  * @param schema The schema stored for the stream, as `CheckStreamEvolution`
  * returned it, so the rollups no longer declared are included
  * @param selection What the purge is about
  */
 export function KeptRowsPurged(
-  { rollups = {} }: EventStreamSchema,
+  { fields, rollups = {} }: EventStreamSchema,
   { from, to, filter, ...partition }: EventSelection,
 ): EventRollupSelection[] {
   return Object.entries(rollups).flatMap(([rollup, { groups, everyMs }]) => {
-    const names = new Map(
-      Object.entries(groups).map(([name, path]) => [path, name]),
+    const byPath = new Map(
+      Object.entries(groups).map(([name, path]) => [
+        path,
+        { name, isJson: fields[path.split(".")[0]].type === "json" },
+      ]),
     );
-    const proven = groupsProving(names, { all: filter });
+    const proven = groupsProving(byPath, { all: filter });
     if (!proven || !("all" in proven)) return [];
     return {
       ...partition,
