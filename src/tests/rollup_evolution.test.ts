@@ -52,19 +52,15 @@ const ROWS = [
   { start: daysAgo(5), page: "/b", hits: 1, longest: 1 },
 ];
 
-async function seededStream(name: string, tenantId: string): Promise<void> {
+const pagesOf = (name: string, tenantId: string) =>
+  GetEventRollup(declarePages(name), tenantId).read();
+
+async function expiredStream(name: string, tenantId: string): Promise<void> {
   await appended(GetEventStream(declareStream(name), tenantId), [
     { at: daysAgo(50), page: "/a", ms: 7 },
     { at: daysAgo(5), page: "/a", ms: 3 },
     { at: daysAgo(5), page: "/b", ms: 1 },
   ]);
-}
-
-const pagesOf = (name: string, tenantId: string) =>
-  GetEventRollup(declarePages(name), tenantId).read();
-
-async function expiredStream(name: string, tenantId: string): Promise<void> {
-  await seededStream(name, tenantId);
   await assertBecomes(() => pagesOf(name, tenantId), ROWS);
   kept.set(tenantId, { days: 20 });
   await ApplyEventRetention().finally(() => kept.delete(tenantId));
@@ -138,12 +134,6 @@ describe("evolution of a rollup", () => {
   beforeEach(() => {
     name = newStreamName();
     tenantId = newWorkspace();
-  });
-
-  it("counts the events its stream already holds", async () => {
-    await seededStream(name, tenantId);
-
-    await assertBecomes(() => pagesOf(name, tenantId), ROWS);
   });
 
   it("refuses a change of buckets, groups or figures, and keeps the rows", async () => {

@@ -39,7 +39,6 @@ describe("rollups and the retention of their events", () => {
 
   afterEach(() => {
     eventsKept.delete(tenantId);
-    figuresKept.delete(tenantId);
   });
 
   it("keeps the figures of events that their retention purged", async () => {

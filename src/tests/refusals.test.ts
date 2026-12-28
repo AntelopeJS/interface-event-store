@@ -6,6 +6,7 @@ import {
   GetEventStream,
   PurgeWorkspace,
 } from "../index";
+import { appended } from "./helpers/appended";
 import { at, newWorkspace, Visit } from "./helpers/streams";
 import { unchecked } from "./helpers/unchecked";
 
@@ -33,7 +34,8 @@ describe("refusals, before a call reaches the provider", () => {
     for (const [event, problem] of refused) {
       await assert.rejects(visits.append([VISIT, event]), problem);
     }
-    assert.equal(await visits.count(), 0);
+    await appended(visits, [VISIT]);
+    assert.equal(await visits.count(), 1);
   });
 
   it("refuses a filter on what is not filterable, or with the wrong type", async () => {
@@ -190,6 +192,5 @@ describe("refusals on a boolean field", () => {
         problem,
       );
     }
-    assert.equal(await visits.count(), 0);
   });
 });

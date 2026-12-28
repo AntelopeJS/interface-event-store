@@ -149,6 +149,7 @@ describe("restored rows of a rollup", () => {
       days.restore([FIRST, { ...FIRST, calls: 1 }]),
       /two restored rows have the same bucket and groups/,
     );
-    assert.deepEqual(await days.read(), []);
+    await days.restore([FIRST]);
+    await assertBecomes(() => callsByDay(tenantId), ["300 /a: 10"]);
   });
 });
