@@ -1,6 +1,6 @@
 {
   "name": "@antelopejs/interface-event-store",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "AntelopeJS interface for logs and event data: append, read, aggregate, purge and copy event streams",
   "keywords": [
     "antelopejs",
