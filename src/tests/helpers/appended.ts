@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { EventStream, NewEvent } from "../../index";
 
 const READABLE_WITHIN_MS = 15_000;
-const POLL_EVERY_MS = 25;
+const POLL_EVERY_MS = 5;
 
 export async function reaches(
   expected: number,
