@@ -157,6 +157,43 @@ describe("range read", () => {
     });
   }
 
+  it("reads an array in json by index, and an object by name", async () => {
+    const tagged = GetEventStream(Visit, newWorkspace());
+    const tags = {
+      first: ["a", "b"],
+      second: ["b", "a"],
+      named: { 0: "a", length: 2 },
+      "other name": { x: "a" },
+      none: [],
+    };
+    await appended(
+      tagged,
+      Object.entries(tags).map(([page, each]) => ({
+        at: at("01:00:00"),
+        page,
+        actor: { kind: "user", tags: each },
+      })),
+    );
+    const pagesWhere = async (
+      field: EventPath<Visit>,
+      value: string | number | null,
+    ) => {
+      const { events } = await tagged.read({
+        filter: [{ field, op: "eq", value }],
+        limit: 10,
+      });
+      return events.map(({ page }) => page).sort();
+    };
+
+    assert.deepEqual(await pagesWhere("actor.tags.0", "a"), ["first", "named"]);
+    assert.deepEqual(await pagesWhere("actor.tags.1", "a"), ["second"]);
+    assert.deepEqual(await pagesWhere("actor.tags.0", null), [
+      "none",
+      "other name",
+    ]);
+    assert.deepEqual(await pagesWhere("actor.tags.length", 2), ["named"]);
+  });
+
   it("applies the range and the filter to a count too", async () => {
     const counted = await visits.count({
       from: at("01:00:00.001"),

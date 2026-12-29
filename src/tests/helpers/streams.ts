@@ -14,6 +14,7 @@ export interface Actor {
   name?: string;
   age?: number | string;
   trusted?: boolean;
+  tags?: unknown;
 }
 
 @RegisterEventStream("conformance_visits", { retention: "forever" })

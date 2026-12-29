@@ -5,6 +5,10 @@ type FieldName<E> = Extract<keyof E, string>;
 /**
  * A declared field of `E`, `_id`, or a path into a `json` field, such as
  * `actor.name`.
+ *
+ * In an array, a key reads the element at that index, counted from 0:
+ * `actor.tags.0` is the first tag. Any other key finds nothing there, `length`
+ * included. In an object, `0` is the member of that name.
  */
 export type EventPath<E> = "_id" | FieldName<E> | `${FieldName<E>}.${string}`;
 
