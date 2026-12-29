@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 
 import {
   ApplyEventRetention,
@@ -18,11 +17,8 @@ import {
 } from "../index";
 import { appended, assertBecomes } from "./helpers/appended";
 import { daysAgo } from "./helpers/calls";
-import { newWorkspace } from "./helpers/streams";
+import { newStreamName, newWorkspace } from "./helpers/streams";
 import { unchecked } from "./helpers/unchecked";
-
-const newStreamName = () =>
-  `conformance_rolled_${randomUUID().replaceAll("-", "")}`;
 
 const kept = new Map<string, EventRetention>();
 

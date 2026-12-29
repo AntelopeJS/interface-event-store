@@ -43,4 +43,7 @@ export class RequestLog extends ProjectEvent {
 
 export const newWorkspace = () => `workspace-${randomUUID()}`;
 
+export const newStreamName = () =>
+  `conformance_stream_${randomUUID().replaceAll("-", "")}`;
+
 export const at = (time: string) => new Date(`2026-03-10T${time}Z`);

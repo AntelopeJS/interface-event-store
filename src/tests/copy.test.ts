@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 
 import * as tested from "../index";
 import { appended, reaches } from "./helpers/appended";
-import { openSecondBinding } from "./helpers/second-binding";
+import { declareStreamsOn, openSecondBinding } from "./helpers/second-binding";
 import { at, newWorkspace, RequestLog, Send, Visit } from "./helpers/streams";
 
 type Binding = typeof tested;
@@ -27,12 +27,6 @@ async function contentsOf(binding: Binding, run: string, tenants: string[]) {
   });
   contents.set("requests", requests.events);
   return contents;
-}
-
-async function declareAll(binding: Binding) {
-  for (const definition of await tested.internal.listStreams()) {
-    binding.internal.streams.register(definition.name, definition);
-  }
 }
 
 describe("copy", () => {
@@ -68,7 +62,7 @@ describe("copy", () => {
 
   for (const direction of ["from", "to"] as const) {
     it(`copies every stream ${direction} the provider, once however often it runs`, async () => {
-      await declareAll(second);
+      await declareStreamsOn(second);
       const [source, target] =
         direction === "from" ? [tested, second] : [second, tested];
       await seed(source);
@@ -100,13 +94,13 @@ describe("copy", () => {
     await tested.CopyEventStreams(tested, second, { pageSize: PAGE_SIZE });
 
     assert.deepEqual(await second.internal.listStreams(), []);
-    await declareAll(second);
+    await declareStreamsOn(second);
     const visits = second.GetEventStream(Visit, tenants[1]);
     await reaches(5, () => visits.count());
   });
 
   it("copies from a provider the project no longer uses", async () => {
-    await declareAll(second);
+    await declareStreamsOn(second);
     await seed(second);
     for (const { name } of await second.internal.listStreams()) {
       second.internal.streams.unregister(name);
@@ -136,7 +130,7 @@ describe("copy", () => {
         errors.length === 1 && tested.IsIncompatibleStreamError(errors[0]),
     );
 
-    await declareAll(second);
+    await declareStreamsOn(second);
     const visits = second.GetEventStream(Visit, tenants[1]);
     await reaches(5, () => visits.count());
   });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 
 import * as tested from "../index";
 import { appended, reaches } from "./helpers/appended";
-import { openSecondBinding } from "./helpers/second-binding";
+import { declareStreamsOn, openSecondBinding } from "./helpers/second-binding";
 import { at, newWorkspace, Visit } from "./helpers/streams";
 
 type Binding = typeof tested;
@@ -80,10 +80,7 @@ describe("copy to a provider that refuses events", () => {
       },
     );
 
-    const definitions = await tested.internal.listStreams();
-    const visits = definitions.find(({ name }) => name === STREAM);
-    assert.ok(visits);
-    second.internal.streams.register(STREAM, visits);
+    await declareStreamsOn(second);
     for (const tenantId of tenants) {
       const copy = second.GetEventStream(Visit, tenantId);
       await reaches(4, () => copy.count());

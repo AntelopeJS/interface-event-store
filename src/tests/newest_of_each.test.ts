@@ -2,23 +2,18 @@ import assert from "node:assert/strict";
 
 import * as tested from "../index";
 import { appended } from "./helpers/appended";
-import { openSecondBinding } from "./helpers/second-binding";
+import { declareStreamsOn, openSecondBinding } from "./helpers/second-binding";
 import { at, newWorkspace, Visit } from "./helpers/streams";
 import { unchecked } from "./helpers/unchecked";
 
 type Binding = typeof tested;
 
-async function declaredSecondBinding(): Promise<Binding> {
-  const second = await openSecondBinding();
-  for (const definition of await tested.internal.listStreams()) {
-    second.internal.streams.register(definition.name, definition);
-  }
-  return second;
-}
-
 const bindings: [string, () => Promise<Binding>][] = [
   ["the provider", async () => tested],
-  ["a provider that offers no such read", declaredSecondBinding],
+  [
+    "a provider that offers no such read",
+    async () => declareStreamsOn(await openSecondBinding()),
+  ],
 ];
 
 function visitsOf(workspace: string): Visit[] {
@@ -170,7 +165,7 @@ for (const [name, open] of bindings) {
 
 describe("a provider that offers to read the newest events of each value", () => {
   it("is called once for all the values", async () => {
-    const second = await declaredSecondBinding();
+    const second = await declareStreamsOn(await openSecondBinding());
     const asked: tested.EventNewestRequest[] = [];
     second.OfferNewestOfEach(async (_, request) => {
       asked.push(request);

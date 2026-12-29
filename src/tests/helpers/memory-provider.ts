@@ -3,7 +3,6 @@ import {
   type EventAggregateRequest,
   type EventAggregateRow,
   type EventGroupRequest,
-  type EventMeasureRequest,
   type EventNewestRequest,
   type EventPageRequest,
   type EventPartition,
@@ -18,7 +17,8 @@ import {
 } from "../../index";
 import { isJsonObject, isScalar, isValidDate, valueAt } from "../../kinds";
 import { RollupTable } from "./memory-rollup-table";
-import { compare, figureValuesOf, meets, sumOf } from "./memory-values";
+import { counted, readableOf } from "./memory-rollups";
+import { compare, meets } from "./memory-values";
 
 const VISIBLE_AFTER_MS = 5;
 
@@ -49,19 +49,6 @@ function groupValueOf(
   return new Date(origin + Math.floor(elapsed / group.everyMs) * group.everyMs);
 }
 
-function figureOf(
-  events: readonly StoredEvent[],
-  measure: EventMeasureRequest,
-): EventScalar | null {
-  if (measure.op === "count") return events.length;
-  const values = figureValuesOf(events, measure.path);
-  if (measure.op === "min") return values[0] ?? null;
-  if (measure.op === "max") return values.at(-1) ?? null;
-  const sum = sumOf(values);
-  if (measure.op === "sum") return sum;
-  return values.length > 0 ? sum / values.length : null;
-}
-
 function aggregated(
   events: readonly StoredEvent[],
   { groups, measures }: EventAggregateRequest,
@@ -80,7 +67,8 @@ function aggregated(
     return Object.fromEntries([
       ...groups.map(({ as }, index) => [as, values[index]] as const),
       ...measures.map(
-        (measure) => [measure.as, figureOf(grouped, measure)] as const,
+        (measure) =>
+          [measure.as, readableOf(counted(grouped, measure))] as const,
       ),
     ]);
   });
