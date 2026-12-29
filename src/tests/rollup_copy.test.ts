@@ -9,20 +9,13 @@ import {
   eventsKept,
   RouteDays,
 } from "./helpers/calls";
-import { openSecondBinding } from "./helpers/second-binding";
+import { declareStreamsOn, openSecondBinding } from "./helpers/second-binding";
 import { newWorkspace } from "./helpers/streams";
 
 type Binding = typeof tested;
 
 const PAGE_SIZE = 2;
 const STREAM = "conformance_calls";
-
-async function declareCalls(binding: Binding) {
-  const definitions = await tested.internal.listStreams();
-  const calls = definitions.find(({ name }) => name === STREAM);
-  assert.ok(calls);
-  binding.internal.streams.register(STREAM, calls);
-}
 
 const figuresIn = async (binding: Binding, tenantId: string) => ({
   routes: await binding.GetEventRollup(RouteDays, tenantId).read(),
@@ -36,7 +29,7 @@ describe("copy of rollups", () => {
 
   beforeEach(async () => {
     second = await openSecondBinding();
-    await declareCalls(second);
+    await declareStreamsOn(second);
     [expired, recent] = [newWorkspace(), newWorkspace()];
   });
 

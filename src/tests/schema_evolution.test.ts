@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 
 import {
   CheckStreamEvolution,
@@ -14,12 +13,9 @@ import {
   WorkspaceEvent,
 } from "../index";
 import { appended } from "./helpers/appended";
-import { at, newWorkspace } from "./helpers/streams";
+import { at, newStreamName, newWorkspace } from "./helpers/streams";
 
 const options = { retention: "forever" } as const;
-
-const newStreamName = () =>
-  `conformance_evolved_${randomUUID().replaceAll("-", "")}`;
 
 function declareFirst(name: string) {
   @RegisterEventStream(name, options)

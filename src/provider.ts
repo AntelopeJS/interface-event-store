@@ -250,51 +250,37 @@ type Call<Name extends Exclude<keyof EventStoreProvider, "streams">> =
 
 /** The proxies a provider attaches to. Modules call the exported functions instead. */
 export namespace internal {
-  /** Proxy of `EventStoreProvider.streams`. */
   export const streams = new RegisteringProxy<
     EventStoreProvider["streams"]["register"]
   >("event-store.streams");
-  /** Proxy of `EventStoreProvider.append`. */
   export const append = InterfaceFunction<Call<"append">>("event-store.append");
-  /** Proxy of `EventStoreProvider.read`. */
   export const read = InterfaceFunction<Call<"read">>("event-store.read");
-  /** Proxy of `EventStoreProvider.count`. */
   export const count = InterfaceFunction<Call<"count">>("event-store.count");
-  /** Proxy of `EventStoreProvider.aggregate`. */
   export const aggregate = InterfaceFunction<Call<"aggregate">>(
     "event-store.aggregate",
   );
-  /** Proxy of `EventStoreProvider.purge`. */
   export const purge = InterfaceFunction<Call<"purge">>("event-store.purge");
-  /** Proxy of `EventStoreProvider.rewrite`. */
   export const rewrite = InterfaceFunction<Call<"rewrite">>(
     "event-store.rewrite",
   );
-  /** Proxy of `EventStoreProvider.listStreams`. */
   export const listStreams = InterfaceFunction<Call<"listStreams">>(
     "event-store.listStreams",
   );
-  /** Proxy of `EventStoreProvider.listTenants`. */
   export const listTenants = InterfaceFunction<Call<"listTenants">>(
     "event-store.listTenants",
   );
-  /** Proxy of `EventStoreProvider.expireEvents`. */
   export const expireEvents = InterfaceFunction<Call<"expireEvents">>(
     "event-store.expireEvents",
   );
-  /** Proxy of `EventStoreProvider.readRollup`. */
   export const readRollup = InterfaceFunction<Call<"readRollup">>(
     "event-store.readRollup",
   );
-  /** Proxy of `EventStoreProvider.readKeptRows`. */
   export const readKeptRows = InterfaceFunction<Call<"readKeptRows">>(
     "event-store.readKeptRows",
   );
-  /** Proxy of `EventStoreProvider.writeKeptRows`. */
   export const writeKeptRows = InterfaceFunction<Call<"writeKeptRows">>(
     "event-store.writeKeptRows",
   );
-  /** Proxy of `EventStoreProvider.purgeKeptRows`. */
   export const purgeKeptRows = InterfaceFunction<Call<"purgeKeptRows">>(
     "event-store.purgeKeptRows",
   );

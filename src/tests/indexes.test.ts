@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes } from "node:crypto";
 
 import {
   EventField,
@@ -12,12 +12,9 @@ import {
   WorkspaceEvent,
 } from "../index";
 import { appended } from "./helpers/appended";
-import { at, newWorkspace } from "./helpers/streams";
+import { at, newStreamName, newWorkspace } from "./helpers/streams";
 
 type Indexes = EventStreamOptions<[]>["indexes"];
-
-const newStreamName = () =>
-  `conformance_indexed_${randomUUID().replaceAll("-", "")}`;
 
 function declare(name: string, indexes?: Indexes) {
   @RegisterEventStream(name, { retention: "forever", indexes })

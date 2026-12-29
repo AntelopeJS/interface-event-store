@@ -41,8 +41,7 @@ function figureSchemaOf(
   figure: EventFigure<string>,
 ): EventFigureSchema {
   if (isString(figure) || !("count" in figure)) {
-    const { as: _as, ...measure } = measureRequestOf(definition, "", figure);
-    return measure;
+    return measureRequestOf(definition, figure);
   }
   for (const condition of figure.count) {
     checkCondition(

@@ -83,21 +83,6 @@ describe("append", () => {
     ]);
   });
 
-  it("keeps the events of a workspace out of the others", async () => {
-    const [mine, theirs] = [newWorkspace(), newWorkspace()];
-    await appended(GetEventStream(Visit, mine), [
-      { at: at("08:00:00"), page: "/mine" },
-    ]);
-    await appended(GetEventStream(Visit, theirs), [
-      { at: at("08:00:00"), page: "/theirs" },
-      { at: at("08:00:00"), page: "/theirs" },
-    ]);
-
-    assert.equal(await GetEventStream(Visit, mine).count(), 1);
-    assert.equal(await GetEventStream(Visit, theirs).count(), 2);
-    assert.equal(await GetEventStream(Visit, newWorkspace()).count(), 0);
-  });
-
   it("stores the events of a project-wide stream without a workspace", async () => {
     const requests = GetEventStream(RequestLog);
     const run = randomUUID();

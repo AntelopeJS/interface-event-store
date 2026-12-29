@@ -25,7 +25,7 @@ import { typedRows } from "./typed-rows";
 import type { StoredEvent } from "./value";
 import {
   aggregateRequestOf,
-  countLimitOf,
+  checkCount,
   narrowSelectionOf,
   newestRequestOf,
   pageRequestOf,
@@ -154,10 +154,11 @@ class EventStream<E extends { _id: string }> {
    * more than you show to know whether the total is capped.
    */
   async count(match: EventMatch<E> & { limit?: number } = {}): Promise<number> {
-    return internal.count(
-      selectionOf(this.definition, this.partition, match),
-      countLimitOf(this.definition, match.limit),
-    );
+    const selection = selectionOf(this.definition, this.partition, match);
+    if (match.limit !== undefined) {
+      checkCount(this.definition, "limit", match.limit, 1);
+    }
+    return internal.count(selection, match.limit);
   }
 
   /**

@@ -46,7 +46,7 @@ function gathered<Item>(
   return members;
 }
 
-function counted(
+export function counted(
   events: readonly StoredEvent[],
   figure: EventFigureSchema,
 ): Figure {
@@ -137,7 +137,7 @@ export function MergeRows(
   }));
 }
 
-function readableOf(figure: Figure): EventScalar | null {
+export function readableOf(figure: Figure): EventScalar | null {
   if (!isAverage(figure)) return figure;
   return figure.count > 0 ? figure.sum / figure.count : null;
 }

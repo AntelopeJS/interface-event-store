@@ -2,7 +2,6 @@ import type { EventNewestRequest } from "./newest-of-each";
 import type {
   EventAggregateRequest,
   EventGroupRequest,
-  EventMeasureRequest,
   EventPageRequest,
   EventPartition,
   EventSelection,
@@ -20,6 +19,7 @@ import type {
 import type {
   EventFieldSchema,
   EventFieldType,
+  EventFigureSchema,
   EventStreamDefinition,
 } from "./schema";
 import type { EventScalar, EventValue, StoredEvent } from "./value";
@@ -276,14 +276,6 @@ export function checkCount(
   }
 }
 
-export function countLimitOf(
-  definition: EventStreamDefinition,
-  limit: number | undefined,
-): number | undefined {
-  if (limit !== undefined) checkCount(definition, "limit", limit, 1);
-  return limit;
-}
-
 export function checkDirection(
   definition: EventStreamDefinition,
   direction: EventDirection,
@@ -372,20 +364,19 @@ function groupRequestOf(
 
 function measureOf(
   measure: Exclude<EventMeasure<string>, "count">,
-): Extract<EventMeasureRequest, { path: string }> {
-  if ("sum" in measure) return { as: "", op: "sum", path: measure.sum };
-  if ("avg" in measure) return { as: "", op: "avg", path: measure.avg };
-  if ("min" in measure) return { as: "", op: "min", path: measure.min };
-  return { as: "", op: "max", path: measure.max };
+): Extract<EventFigureSchema, { path: string }> {
+  if ("sum" in measure) return { op: "sum", path: measure.sum };
+  if ("avg" in measure) return { op: "avg", path: measure.avg };
+  if ("min" in measure) return { op: "min", path: measure.min };
+  return { op: "max", path: measure.max };
 }
 
 export function measureRequestOf(
   definition: EventStreamDefinition,
-  as: string,
   measure: EventMeasure<string>,
-): EventMeasureRequest {
-  if (measure === "count") return { as, op: "count" };
-  const request = { ...measureOf(measure), as };
+): EventFigureSchema {
+  if (measure === "count") return { op: "count" };
+  const request = measureOf(measure);
   const { type } = fieldAt(definition, request.path);
   const isDated =
     type === "date" && (request.op === "min" || request.op === "max");
@@ -404,9 +395,10 @@ export function aggregateRequestOf(
     groups: Object.entries(groupBy).map(([as, group]) =>
       groupRequestOf(definition, as, group),
     ),
-    measures: Object.entries(measures).map(([as, measure]) =>
-      measureRequestOf(definition, as, measure),
-    ),
+    measures: Object.entries(measures).map(([as, measure]) => ({
+      ...measureRequestOf(definition, measure),
+      as,
+    })),
   };
   const names = [...request.groups, ...request.measures].map(({ as }) => as);
   if (names.length === 0 || new Set(names).size < names.length) {
